@@ -70,6 +70,8 @@
     padding: 8px; background: #fafafa; cursor: grab;
   }
   .lib-item:active { cursor: grabbing; }
+  .lib-item.drag-over-top { box-shadow: inset 0 2px 0 var(--accent); }
+  .lib-item.drag-over-bottom { box-shadow: inset 0 -2px 0 var(--accent); }
   .lib-swatch { width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; border: 1px solid rgba(0,0,0,.2); }
   .lib-info { flex: 1; min-width: 0; }
   .lib-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -295,6 +297,18 @@
   function displayName(model, hostname) {
     return hostname ? (model + " (" + hostname + ")") : model;
   }
+  // U番号は下から1,2,3...と数える。startUは機器の最も下側のU番号。
+  // 画面上の描画には「上端からの行位置(0始まり)」に変換して使う。
+  function topRowFromStartU(rack, startU, uHeight) {
+    return rack.uHeight - startU - uHeight + 1;
+  }
+  function deviceTopPx(rack, startU, uHeight) {
+    return topRowFromStartU(rack, startU, uHeight) * U_PX;
+  }
+  function mouseYToStartU(rack, offsetY, uHeight) {
+    var topRow0 = Math.floor(offsetY / U_PX);
+    return rack.uHeight - topRow0 - uHeight + 1;
+  }
   function contrastColor(hex) {
     var c = hex.replace("#", "");
     if (c.length === 3) c = c.split("").map(function (ch) { return ch + ch; }).join("");
@@ -311,7 +325,7 @@
       var item = document.createElement("div");
       item.className = "lib-item";
       item.draggable = true;
-      item.title = "ドラッグしてラックに配置";
+      item.title = "ドラッグしてラックに配置 / ライブラリ内の別項目にドロップで並べ替え";
 
       var swatch = document.createElement("div");
       swatch.className = "lib-swatch";
@@ -356,10 +370,47 @@
       item.addEventListener("dragstart", function (e) {
         draggingTemplate = tpl;
         draggingDevice = null;
-        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.effectAllowed = "copyMove";
         e.dataTransfer.setData("text/plain", tpl.id);
       });
-      item.addEventListener("dragend", function () { draggingTemplate = null; });
+      item.addEventListener("dragend", function () {
+        draggingTemplate = null;
+        item.classList.remove("drag-over-top", "drag-over-bottom");
+      });
+
+      // ライブラリ内での並べ替え（ドラッグ&ドロップで入替）
+      item.addEventListener("dragover", function (e) {
+        if (!draggingTemplate || draggingTemplate.id === tpl.id) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        var rect = item.getBoundingClientRect();
+        var before = (e.clientY - rect.top) < rect.height / 2;
+        item.classList.toggle("drag-over-top", before);
+        item.classList.toggle("drag-over-bottom", !before);
+      });
+      item.addEventListener("dragleave", function () {
+        item.classList.remove("drag-over-top", "drag-over-bottom");
+      });
+      item.addEventListener("drop", function (e) {
+        if (!draggingTemplate || draggingTemplate.id === tpl.id) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var rect = item.getBoundingClientRect();
+        var before = (e.clientY - rect.top) < rect.height / 2;
+        item.classList.remove("drag-over-top", "drag-over-bottom");
+
+        var fromId = draggingTemplate.id;
+        var fromIndex = state.library.findIndex(function (t) { return t.id === fromId; });
+        if (fromIndex === -1) return;
+        var moved = state.library.splice(fromIndex, 1)[0];
+        var toIndex = state.library.findIndex(function (t) { return t.id === tpl.id; });
+        var insertAt = before ? toIndex : toIndex + 1;
+        state.library.splice(insertAt, 0, moved);
+
+        draggingTemplate = null;
+        persist();
+        renderLibrary();
+      });
 
       list.appendChild(item);
     });
@@ -476,7 +527,7 @@
 
     var numbers = document.createElement("div");
     numbers.className = "rack-numbers";
-    for (var u = 1; u <= rack.uHeight; u++) {
+    for (var u = rack.uHeight; u >= 1; u--) {
       var span = document.createElement("span");
       span.textContent = u;
       numbers.appendChild(span);
@@ -505,7 +556,7 @@
   function renderDevice(rack, dev) {
     var el = document.createElement("div");
     el.className = "device" + (dev.id === selectedDeviceId ? " selected" : "");
-    el.style.top = ((dev.startU - 1) * U_PX) + "px";
+    el.style.top = deviceTopPx(rack, dev.startU, dev.uHeight) + "px";
     el.style.height = (dev.uHeight * U_PX - 2) + "px";
     el.style.background = dev.color;
     el.style.color = contrastColor(dev.color);
@@ -571,7 +622,7 @@
 
       var rect = body.getBoundingClientRect();
       var offsetY = e.clientY - rect.top;
-      var startU = Math.floor(offsetY / U_PX) + 1;
+      var startU = mouseYToStartU(rack, offsetY, heightU);
       var excludeId = draggingDevice ? draggingDevice.deviceId : null;
       var ok = fits(rack, startU, heightU, excludeId);
 
@@ -580,8 +631,9 @@
         preview.className = "drop-preview";
         body.appendChild(preview);
       }
+      var clampedForPreview = Math.max(1, Math.min(startU, rack.uHeight - heightU + 1));
       preview.className = "drop-preview " + (ok ? "valid" : "invalid");
-      preview.style.top = (Math.max(0, Math.min(startU - 1, rack.uHeight - heightU)) * U_PX) + "px";
+      preview.style.top = deviceTopPx(rack, clampedForPreview, heightU) + "px";
       preview.style.height = (heightU * U_PX - 2) + "px";
     });
 
@@ -593,7 +645,11 @@
       e.preventDefault();
       var rect = body.getBoundingClientRect();
       var offsetY = e.clientY - rect.top;
-      var startU = Math.floor(offsetY / U_PX) + 1;
+      var heightU = draggingTemplate ? draggingTemplate.uHeight
+        : (draggingDevice && draggingDevice.rackId === rack.id
+            ? (findDevice(rack, draggingDevice.deviceId) || {}).uHeight
+            : 1);
+      var startU = mouseYToStartU(rack, offsetY, heightU || 1);
 
       if (draggingTemplate) {
         var tpl = draggingTemplate;
@@ -809,8 +865,9 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(x, y, rackWidthPx, rack.uHeight * U_PX);
 
-      for (var u = 1; u <= rack.uHeight; u++) {
-        var uy = y + (u - 1) * U_PX;
+      for (var row = 1; row <= rack.uHeight; row++) {
+        var uy = y + (row - 1) * U_PX;
+        var uLabel = rack.uHeight - row + 1;
         ctx.strokeStyle = "#e5e7eb";
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -820,11 +877,11 @@
         ctx.fillStyle = "#9ca3af";
         ctx.font = "9px sans-serif";
         ctx.textAlign = "right";
-        ctx.fillText(String(u), x - 6, uy + U_PX - 7);
+        ctx.fillText(String(uLabel), x - 6, uy + U_PX - 7);
       }
 
       rack.devices.forEach(function (d) {
-        var dy = y + (d.startU - 1) * U_PX;
+        var dy = y + deviceTopPx(rack, d.startU, d.uHeight);
         var dh = d.uHeight * U_PX;
         ctx.fillStyle = d.color;
         ctx.fillRect(x + 2, dy + 1, rackWidthPx - 4, dh - 2);
@@ -853,24 +910,27 @@
   }
 
   function rackDeviceRows(rack) {
+    // ラック上部(U番号が大きい)から下部へ向かって並べる
     var rows = [];
-    var sorted = rack.devices.slice().sort(function (a, b) { return a.startU - b.startU; });
-    var cursor = 1;
+    var sorted = rack.devices.slice().sort(function (a, b) {
+      return (b.startU + b.uHeight) - (a.startU + a.uHeight);
+    });
+    var cursor = rack.uHeight;
     sorted.forEach(function (d) {
-      if (d.startU > cursor) {
-        rows.push({ empty: true, range: rangeLabel(cursor, d.startU - 1), height: d.startU - cursor });
+      var topEndU = d.startU + d.uHeight - 1;
+      if (topEndU < cursor) {
+        rows.push({ empty: true, range: rangeLabel(topEndU + 1, cursor), height: cursor - topEndU });
       }
-      var endU = d.startU + d.uHeight - 1;
       rows.push({
-        empty: false, range: rangeLabel(d.startU, endU), height: d.uHeight,
+        empty: false, range: rangeLabel(d.startU, topEndU), height: d.uHeight,
         label: d.label, model: d.model || "", hostname: d.hostname || "",
         category: d.category || "", color: d.color,
         power: d.power || 0, weight: d.weight || 0
       });
-      cursor = endU + 1;
+      cursor = d.startU - 1;
     });
-    if (cursor <= rack.uHeight) {
-      rows.push({ empty: true, range: rangeLabel(cursor, rack.uHeight), height: rack.uHeight - cursor + 1 });
+    if (cursor >= 1) {
+      rows.push({ empty: true, range: rangeLabel(1, cursor), height: cursor });
     }
     return rows;
   }
