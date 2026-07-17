@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ラック図作成ツール</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel-bg: #ffffff;
+    --border: #d8dbe0;
+    --text: #222;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --danger: #dc2626;
+    --u-height: 24px;
+    --rack-width: 220px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  .toolbar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px;
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .toolbar .brand { font-weight: 700; font-size: 16px; white-space: nowrap; }
+  .toolbar input#projectName {
+    font-size: 14px; padding: 6px 10px; border: 1px solid var(--border);
+    border-radius: 6px; min-width: 220px;
+  }
+  .toolbar-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+
+  button {
+    cursor: pointer; border: 1px solid var(--border); background: #fff;
+    padding: 6px 12px; border-radius: 6px; font-size: 13px; color: var(--text);
+  }
+  button:hover { background: #f0f1f3; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { background: var(--accent-hover); }
+  button.danger { color: var(--danger); border-color: #f3c2c2; }
+  button.small { padding: 2px 8px; font-size: 12px; }
+
+  .workspace { display: flex; flex: 1; min-height: 0; }
+
+  .library-panel {
+    width: 280px; flex-shrink: 0;
+    background: var(--panel-bg);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    padding: 14px;
+    overflow-y: auto;
+  }
+  .library-panel h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  #btnAddTemplate { margin-bottom: 12px; }
+
+  .library-list { display: flex; flex-direction: column; gap: 8px; }
+  .lib-item {
+    display: flex; align-items: center; gap: 8px;
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px; background: #fafafa; cursor: grab;
+  }
+  .lib-item:active { cursor: grabbing; }
+  .lib-swatch { width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; border: 1px solid rgba(0,0,0,.2); }
+  .lib-info { flex: 1; min-width: 0; }
+  .lib-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lib-meta { font-size: 11px; color: var(--muted); }
+  .lib-actions { display: flex; gap: 4px; }
+  .lib-actions button { padding: 2px 6px; font-size: 11px; }
+
+  .racks-area {
+    flex: 1; overflow: auto; padding: 24px;
+    display: flex; gap: 32px; align-items: flex-start;
+  }
+  .empty-hint { color: var(--muted); font-size: 14px; margin: 40px auto; text-align: center; }
+
+  .rack {
+    background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; flex-shrink: 0; width: calc(var(--rack-width) + 60px);
+  }
+  .rack-header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .rack-header input.rack-name {
+    font-weight: 700; font-size: 14px; border: 1px solid transparent; border-radius: 4px;
+    padding: 3px 4px; flex: 1; min-width: 60px; background: transparent;
+  }
+  .rack-header input.rack-name:hover, .rack-header input.rack-name:focus {
+    border-color: var(--border); background: #fff;
+  }
+  .rack-u-input { width: 52px; font-size: 12px; padding: 3px; border: 1px solid var(--border); border-radius: 4px; }
+  .rack-header .u-label { font-size: 11px; color: var(--muted); }
+  .rack-delete { padding: 2px 6px; font-size: 12px; }
+
+  .rack-body-wrap { display: flex; }
+  .rack-numbers {
+    display: flex; flex-direction: column; width: 24px; flex-shrink: 0;
+  }
+  .rack-numbers span {
+    height: var(--u-height); line-height: var(--u-height);
+    font-size: 9px; color: var(--muted); text-align: right; padding-right: 4px;
+  }
+  .rack-body {
+    position: relative; width: var(--rack-width);
+    background: repeating-linear-gradient(
+      to bottom, #fbfbfc 0, #fbfbfc calc(var(--u-height) - 1px), #e5e7eb calc(var(--u-height) - 1px), #e5e7eb var(--u-height)
+    );
+    border: 2px solid #333; border-radius: 2px;
+  }
+  .device {
+    position: absolute; left: 2px; right: 2px;
+    border-radius: 3px; border: 1px solid rgba(0,0,0,.35);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; text-align: center; padding: 0 4px; overflow: hidden;
+    cursor: grab; user-select: none;
+  }
+  .device:active { cursor: grabbing; }
+  .device.selected { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 2; }
+  .device .device-remove {
+    position: absolute; top: 1px; right: 1px; width: 16px; height: 16px;
+    background: rgba(0,0,0,.55); color: #fff; border: none; border-radius: 3px;
+    font-size: 10px; line-height: 16px; padding: 0; display: none;
+  }
+  .device:hover .device-remove { display: block; }
+
+  .drop-preview {
+    position: absolute; left: 2px; right: 2px; border-radius: 3px;
+    pointer-events: none; z-index: 1; border: 2px dashed;
+  }
+  .drop-preview.valid { background: rgba(34,197,94,.25); border-color: #16a34a; }
+  .drop-preview.invalid { background: rgba(220,38,38,.2); border-color: #dc2626; }
+
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.35);
+    display: flex; align-items: center; justify-content: center; z-index: 50;
+  }
+  .modal-overlay.hidden { display: none; }
+  .modal {
+    background: #fff; border-radius: 10px; padding: 20px; width: 320px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.2);
+  }
+  .modal h3 { margin: 0 0 14px; font-size: 15px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .modal input[type=text], .modal input[type=number] {
+    width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+  }
+  .modal input[type=color] { width: 100%; height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="toolbar">
+    <div class="brand">📐 ラック図作成ツール</div>
+    <input id="projectName" type="text" value="無題プロジェクト" title="プロジェクト名">
+    <div class="toolbar-actions">
+      <button id="btnAddRack">+ ラック追加</button>
+      <button id="btnSaveJson">💾 保存</button>
+      <button id="btnLoadJson">📂 読み込み</button>
+      <button id="btnExportPng">🖼 画像書き出し</button>
+      <button id="btnExportExcel">📊 Excel出力</button>
+      <button id="btnNewProject" class="danger">🗑 新規作成</button>
+      <input type="file" id="fileInput" accept="application/json" hidden>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="library-panel">
+      <h2>機器ライブラリ</h2>
+      <button id="btnAddTemplate" class="primary">+ 機器を登録</button>
+      <div id="libraryList" class="library-list"></div>
+    </aside>
+    <main id="racksArea" class="racks-area"></main>
+  </div>
+</div>
+
+<div id="templateModal" class="modal-overlay hidden">
+  <div class="modal">
+    <h3 id="templateModalTitle">機器を登録</h3>
+    <label>名称</label>
+    <input type="text" id="tplName" placeholder="例: サーバー A">
+    <label>高さ (U)</label>
+    <input type="number" id="tplHeight" min="1" max="60" value="1">
+    <label>カテゴリ（任意）</label>
+    <input type="text" id="tplCategory" placeholder="例: サーバー / ネットワーク / 電源">
+    <label>色</label>
+    <input type="color" id="tplColor" value="#60a5fa">
+    <div class="modal-actions">
+      <button id="tplCancel">キャンセル</button>
+      <button id="tplSave" class="primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var U_PX = 24; // 1U あたりの高さ(px)
+  var STORAGE_KEY = "rackDiagramTool.project";
+
+  function uid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "id-" + Math.random().toString(36).slice(2) + "-" + Date.now();
+  }
+
+  function defaultLibrary() {
+    return [
+      { id: uid(), name: "サーバー (1U)", uHeight: 1, color: "#60a5fa", category: "サーバー" },
+      { id: uid(), name: "サーバー (2U)", uHeight: 2, color: "#3b82f6", category: "サーバー" },
+      { id: uid(), name: "L2スイッチ", uHeight: 1, color: "#34d399", category: "ネットワーク" },
+      { id: uid(), name: "ファイアウォール", uHeight: 1, color: "#10b981", category: "ネットワーク" },
+      { id: uid(), name: "UPS", uHeight: 2, color: "#f59e0b", category: "電源" },
+      { id: uid(), name: "PDU", uHeight: 1, color: "#fbbf24", category: "電源" },
+      { id: uid(), name: "パッチパネル", uHeight: 1, color: "#a78bfa", category: "配線" },
+      { id: uid(), name: "ブランクパネル", uHeight: 1, color: "#d1d5db", category: "その他" }
+    ];
+  }
+
+  function defaultProject() {
+    return {
+      projectName: "無題プロジェクト",
+      library: defaultLibrary(),
+      racks: [
+        { id: uid(), name: "ラック 1", uHeight: 42, devices: [] }
+      ]
+    };
+  }
+
+  var state = loadFromStorage() || defaultProject();
+
+  var draggingTemplate = null;   // ライブラリからドラッグ中のテンプレート
+  var draggingDevice = null;     // 既存機器を移動中 { rackId, deviceId }
+  var selectedDeviceId = null;
+
+  // ---------- persistence ----------
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* noop */ }
+  }
+  function loadFromStorage() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      var data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.racks) || !Array.isArray(data.library)) return null;
+      return data;
+    } catch (e) { return null; }
+  }
+
+  // ---------- helpers ----------
+  function findRack(rackId) {
+    for (var i = 0; i < state.racks.length; i++) if (state.racks[i].id === rackId) return state.racks[i];
+    return null;
+  }
+  function findDevice(rack, deviceId) {
+    for (var i = 0; i < rack.devices.length; i++) if (rack.devices[i].id === deviceId) return rack.devices[i];
+    return null;
+  }
+  function rangesOverlap(aStart, aEnd, bStart, bEnd) {
+    return aStart <= bEnd && bStart <= aEnd;
+  }
+  function fits(rack, startU, uHeight, excludeDeviceId) {
+    if (startU < 1 || startU + uHeight - 1 > rack.uHeight) return false;
+    for (var i = 0; i < rack.devices.length; i++) {
+      var d = rack.devices[i];
+      if (d.id === excludeDeviceId) continue;
+      if (rangesOverlap(startU, startU + uHeight - 1, d.startU, d.startU + d.uHeight - 1)) return false;
+    }
+    return true;
+  }
+  function contrastColor(hex) {
+    var c = hex.replace("#", "");
+    if (c.length === 3) c = c.split("").map(function (ch) { return ch + ch; }).join("");
+    var r = parseInt(c.substr(0, 2), 16), g = parseInt(c.substr(2, 2), 16), b = parseInt(c.substr(4, 2), 16);
+    var luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance > 0.6 ? "#1f2937" : "#ffffff";
+  }
+
+  // ---------- rendering: library ----------
+  function renderLibrary() {
+    var list = document.getElementById("libraryList");
+    list.innerHTML = "";
+    state.library.forEach(function (tpl) {
+      var item = document.createElement("div");
+      item.className = "lib-item";
+      item.draggable = true;
+      item.title = "ドラッグしてラックに配置";
+
+      var swatch = document.createElement("div");
+      swatch.className = "lib-swatch";
+      swatch.style.background = tpl.color;
+
+      var info = document.createElement("div");
+      info.className = "lib-info";
+      var name = document.createElement("div");
+      name.className = "lib-name";
+      name.textContent = tpl.name;
+      var meta = document.createElement("div");
+      meta.className = "lib-meta";
+      meta.textContent = tpl.uHeight + "U" + (tpl.category ? " ・ " + tpl.category : "");
+      info.appendChild(name);
+      info.appendChild(meta);
+
+      var actions = document.createElement("div");
+      actions.className = "lib-actions";
+      var editBtn = document.createElement("button");
+      editBtn.textContent = "✎";
+      editBtn.title = "編集";
+      editBtn.onclick = function (e) { e.stopPropagation(); openTemplateModal(tpl.id); };
+      var delBtn = document.createElement("button");
+      delBtn.textContent = "🗑";
+      delBtn.title = "削除";
+      delBtn.onclick = function (e) {
+        e.stopPropagation();
+        if (confirm(tpl.name + " をライブラリから削除しますか？（配置済みの機器には影響しません）")) {
+          state.library = state.library.filter(function (t) { return t.id !== tpl.id; });
+          renderLibrary();
+          persist();
+        }
+      };
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+
+      item.appendChild(swatch);
+      item.appendChild(info);
+      item.appendChild(actions);
+
+      item.addEventListener("dragstart", function (e) {
+        draggingTemplate = tpl;
+        draggingDevice = null;
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData("text/plain", tpl.id);
+      });
+      item.addEventListener("dragend", function () { draggingTemplate = null; });
+
+      list.appendChild(item);
+    });
+  }
+
+  // ---------- rendering: racks ----------
+  function renderRacks() {
+    var area = document.getElementById("racksArea");
+    area.innerHTML = "";
+
+    if (state.racks.length === 0) {
+      var hint = document.createElement("div");
+      hint.className = "empty-hint";
+      hint.textContent = "「+ ラック追加」からラックを作成してください";
+      area.appendChild(hint);
+      return;
+    }
+
+    state.racks.forEach(function (rack) { area.appendChild(renderRack(rack)); });
+  }
+
+  function renderRack(rack) {
+    var wrap = document.createElement("div");
+    wrap.className = "rack";
+    wrap.dataset.rackId = rack.id;
+
+    // header
+    var header = document.createElement("div");
+    header.className = "rack-header";
+
+    var nameInput = document.createElement("input");
+    nameInput.className = "rack-name";
+    nameInput.value = rack.name;
+    nameInput.addEventListener("change", function () {
+      rack.name = nameInput.value || rack.name;
+      persist();
+    });
+
+    var uLabel = document.createElement("span");
+    uLabel.className = "u-label";
+    uLabel.textContent = "19インチ /";
+
+    var uInput = document.createElement("input");
+    uInput.type = "number";
+    uInput.className = "rack-u-input";
+    uInput.min = "1";
+    uInput.max = "60";
+    uInput.value = rack.uHeight;
+    uInput.addEventListener("change", function () {
+      var newHeight = parseInt(uInput.value, 10);
+      if (!newHeight || newHeight < 1) { uInput.value = rack.uHeight; return; }
+      var maxUsed = rack.devices.reduce(function (m, d) { return Math.max(m, d.startU + d.uHeight - 1); }, 0);
+      if (newHeight < maxUsed) {
+        alert("配置済みの機器があるため " + maxUsed + "U 未満には縮小できません。");
+        uInput.value = rack.uHeight;
+        return;
+      }
+      rack.uHeight = newHeight;
+      persist();
+      renderRacks();
+    });
+
+    var uSuffix = document.createElement("span");
+    uSuffix.className = "u-label";
+    uSuffix.textContent = "U";
+
+    var delBtn = document.createElement("button");
+    delBtn.className = "rack-delete danger";
+    delBtn.textContent = "削除";
+    delBtn.addEventListener("click", function () {
+      if (confirm(rack.name + " を削除しますか？")) {
+        state.racks = state.racks.filter(function (r) { return r.id !== rack.id; });
+        persist();
+        renderRacks();
+      }
+    });
+
+    header.appendChild(nameInput);
+    header.appendChild(uLabel);
+    header.appendChild(uInput);
+    header.appendChild(uSuffix);
+    header.appendChild(delBtn);
+
+    // body
+    var bodyWrap = document.createElement("div");
+    bodyWrap.className = "rack-body-wrap";
+
+    var numbers = document.createElement("div");
+    numbers.className = "rack-numbers";
+    for (var u = 1; u <= rack.uHeight; u++) {
+      var span = document.createElement("span");
+      span.textContent = u;
+      numbers.appendChild(span);
+    }
+
+    var body = document.createElement("div");
+    body.className = "rack-body";
+    body.style.height = (rack.uHeight * U_PX) + "px";
+
+    rack.devices.forEach(function (dev) {
+      body.appendChild(renderDevice(rack, dev));
+    });
+
+    attachDropHandlers(body, rack);
+
+    bodyWrap.appendChild(numbers);
+    bodyWrap.appendChild(body);
+
+    wrap.appendChild(header);
+    wrap.appendChild(bodyWrap);
+    return wrap;
+  }
+
+  function renderDevice(rack, dev) {
+    var el = document.createElement("div");
+    el.className = "device" + (dev.id === selectedDeviceId ? " selected" : "");
+    el.style.top = ((dev.startU - 1) * U_PX) + "px";
+    el.style.height = (dev.uHeight * U_PX - 2) + "px";
+    el.style.background = dev.color;
+    el.style.color = contrastColor(dev.color);
+    el.textContent = dev.label;
+    el.draggable = true;
+    el.title = dev.label + " (" + dev.uHeight + "U) - ダブルクリックで名称変更";
+
+    el.addEventListener("click", function (e) {
+      e.stopPropagation();
+      selectedDeviceId = dev.id;
+      renderRacks();
+    });
+    el.addEventListener("dblclick", function (e) {
+      e.stopPropagation();
+      var newLabel = prompt("表示名を入力してください", dev.label);
+      if (newLabel !== null && newLabel.trim() !== "") {
+        dev.label = newLabel.trim();
+        persist();
+        renderRacks();
+      }
+    });
+    el.addEventListener("dragstart", function (e) {
+      draggingDevice = { rackId: rack.id, deviceId: dev.id };
+      draggingTemplate = null;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", dev.id);
+    });
+    el.addEventListener("dragend", function () { draggingDevice = null; });
+
+    var removeBtn = document.createElement("button");
+    removeBtn.className = "device-remove";
+    removeBtn.textContent = "×";
+    removeBtn.title = "削除";
+    removeBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      rack.devices = rack.devices.filter(function (d) { return d.id !== dev.id; });
+      if (selectedDeviceId === dev.id) selectedDeviceId = null;
+      persist();
+      renderRacks();
+    });
+    el.appendChild(removeBtn);
+
+    return el;
+  }
+
+  // ---------- drag & drop placement ----------
+  function attachDropHandlers(body, rack) {
+    var preview = null;
+
+    function clearPreview() {
+      if (preview && preview.parentNode) preview.parentNode.removeChild(preview);
+      preview = null;
+    }
+
+    body.addEventListener("dragover", function (e) {
+      var heightU = draggingTemplate ? draggingTemplate.uHeight
+        : (draggingDevice && draggingDevice.rackId === rack.id
+            ? (findDevice(rack, draggingDevice.deviceId) || {}).uHeight
+            : null);
+      if (!heightU) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = draggingDevice ? "move" : "copy";
+
+      var rect = body.getBoundingClientRect();
+      var offsetY = e.clientY - rect.top;
+      var startU = Math.floor(offsetY / U_PX) + 1;
+      var excludeId = draggingDevice ? draggingDevice.deviceId : null;
+      var ok = fits(rack, startU, heightU, excludeId);
+
+      if (!preview) {
+        preview = document.createElement("div");
+        preview.className = "drop-preview";
+        body.appendChild(preview);
+      }
+      preview.className = "drop-preview " + (ok ? "valid" : "invalid");
+      preview.style.top = (Math.max(0, Math.min(startU - 1, rack.uHeight - heightU)) * U_PX) + "px";
+      preview.style.height = (heightU * U_PX - 2) + "px";
+    });
+
+    body.addEventListener("dragleave", function (e) {
+      if (e.target === body) clearPreview();
+    });
+
+    body.addEventListener("drop", function (e) {
+      e.preventDefault();
+      var rect = body.getBoundingClientRect();
+      var offsetY = e.clientY - rect.top;
+      var startU = Math.floor(offsetY / U_PX) + 1;
+
+      if (draggingTemplate) {
+        var tpl = draggingTemplate;
+        var clampedStart = Math.max(1, Math.min(startU, rack.uHeight - tpl.uHeight + 1));
+        if (fits(rack, clampedStart, tpl.uHeight, null)) {
+          rack.devices.push({
+            id: uid(),
+            templateId: tpl.id,
+            label: tpl.name,
+            uHeight: tpl.uHeight,
+            color: tpl.color,
+            category: tpl.category || "",
+            startU: clampedStart
+          });
+          persist();
+          renderRacks();
+        }
+      } else if (draggingDevice && draggingDevice.rackId === rack.id) {
+        var dev = findDevice(rack, draggingDevice.deviceId);
+        if (dev) {
+          var clampedStart2 = Math.max(1, Math.min(startU, rack.uHeight - dev.uHeight + 1));
+          if (fits(rack, clampedStart2, dev.uHeight, dev.id)) {
+            dev.startU = clampedStart2;
+            persist();
+            renderRacks();
+          }
+        }
+      }
+      draggingTemplate = null;
+      draggingDevice = null;
+      clearPreview();
+    });
+  }
+
+  // ---------- template modal ----------
+  var editingTemplateId = null;
+  function openTemplateModal(templateId) {
+    editingTemplateId = templateId || null;
+    var tpl = templateId ? state.library.find(function (t) { return t.id === templateId; }) : null;
+    document.getElementById("templateModalTitle").textContent = tpl ? "機器を編集" : "機器を登録";
+    document.getElementById("tplName").value = tpl ? tpl.name : "";
+    document.getElementById("tplHeight").value = tpl ? tpl.uHeight : 1;
+    document.getElementById("tplCategory").value = tpl ? (tpl.category || "") : "";
+    document.getElementById("tplColor").value = tpl ? tpl.color : "#60a5fa";
+    document.getElementById("templateModal").classList.remove("hidden");
+    document.getElementById("tplName").focus();
+  }
+  function closeTemplateModal() {
+    document.getElementById("templateModal").classList.add("hidden");
+    editingTemplateId = null;
+  }
+
+  document.getElementById("btnAddTemplate").addEventListener("click", function () { openTemplateModal(null); });
+  document.getElementById("tplCancel").addEventListener("click", closeTemplateModal);
+  document.getElementById("templateModal").addEventListener("click", function (e) {
+    if (e.target.id === "templateModal") closeTemplateModal();
+  });
+  document.getElementById("tplSave").addEventListener("click", function () {
+    var name = document.getElementById("tplName").value.trim();
+    var height = parseInt(document.getElementById("tplHeight").value, 10);
+    var category = document.getElementById("tplCategory").value.trim();
+    var color = document.getElementById("tplColor").value;
+    if (!name) { alert("名称を入力してください"); return; }
+    if (!height || height < 1) { alert("高さ(U)は1以上を指定してください"); return; }
+
+    if (editingTemplateId) {
+      var tpl = state.library.find(function (t) { return t.id === editingTemplateId; });
+      if (tpl) { tpl.name = name; tpl.uHeight = height; tpl.category = category; tpl.color = color; }
+    } else {
+      state.library.push({ id: uid(), name: name, uHeight: height, category: category, color: color });
+    }
+    persist();
+    renderLibrary();
+    closeTemplateModal();
+  });
+
+  // ---------- toolbar actions ----------
+  document.getElementById("projectName").value = state.projectName;
+  document.getElementById("projectName").addEventListener("change", function (e) {
+    state.projectName = e.target.value || "無題プロジェクト";
+    persist();
+  });
+
+  document.getElementById("btnAddRack").addEventListener("click", function () {
+    state.racks.push({ id: uid(), name: "ラック " + (state.racks.length + 1), uHeight: 42, devices: [] });
+    persist();
+    renderRacks();
+  });
+
+  document.getElementById("btnNewProject").addEventListener("click", function () {
+    if (confirm("現在の内容を破棄して新規作成しますか？")) {
+      state = defaultProject();
+      selectedDeviceId = null;
+      document.getElementById("projectName").value = state.projectName;
+      persist();
+      renderAll();
+    }
+  });
+
+  document.getElementById("btnSaveJson").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = (state.projectName || "rack-diagram") + ".json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("btnLoadJson").addEventListener("click", function () {
+    document.getElementById("fileInput").click();
+  });
+  document.getElementById("fileInput").addEventListener("change", function (e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var data = JSON.parse(reader.result);
+        if (!data || !Array.isArray(data.racks) || !Array.isArray(data.library)) {
+          throw new Error("invalid format");
+        }
+        state = data;
+        selectedDeviceId = null;
+        document.getElementById("projectName").value = state.projectName || "無題プロジェクト";
+        persist();
+        renderAll();
+      } catch (err) {
+        alert("JSONファイルの読み込みに失敗しました。形式を確認してください。");
+      }
+      e.target.value = "";
+    };
+    reader.readAsText(file);
+  });
+
+  document.getElementById("btnExportPng").addEventListener("click", exportPng);
+  document.getElementById("btnExportExcel").addEventListener("click", exportExcel);
+
+  document.addEventListener("keydown", function (e) {
+    if ((e.key === "Delete" || e.key === "Backspace") && selectedDeviceId) {
+      var active = document.activeElement;
+      if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return;
+      for (var i = 0; i < state.racks.length; i++) {
+        var rack = state.racks[i];
+        var dev = findDevice(rack, selectedDeviceId);
+        if (dev) {
+          rack.devices = rack.devices.filter(function (d) { return d.id !== selectedDeviceId; });
+          selectedDeviceId = null;
+          persist();
+          renderRacks();
+          break;
+        }
+      }
+    }
+  });
+  document.getElementById("racksArea").addEventListener("click", function () {
+    if (selectedDeviceId) { selectedDeviceId = null; renderRacks(); }
+  });
+
+  // ---------- PNG export ----------
+  function exportPng() {
+    if (state.racks.length === 0) { alert("ラックがありません"); return; }
+    var gap = 40, headerH = 34, marginTop = 16, rackWidthPx = 220, numbersWidth = 22;
+    var maxU = Math.max.apply(null, state.racks.map(function (r) { return r.uHeight; }));
+    var totalWidth = gap + state.racks.length * (rackWidthPx + numbersWidth + gap);
+    var totalHeight = headerH + marginTop + maxU * U_PX + 30;
+
+    var canvas = document.createElement("canvas");
+    canvas.width = totalWidth;
+    canvas.height = totalHeight;
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, totalWidth, totalHeight);
+
+    state.racks.forEach(function (rack, idx) {
+      var x = gap + idx * (rackWidthPx + numbersWidth + gap) + numbersWidth;
+      var y = headerH + marginTop;
+
+      ctx.fillStyle = "#111827";
+      ctx.font = "bold 13px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(rack.name + " (19インチ / " + rack.uHeight + "U)", x + rackWidthPx / 2, headerH);
+
+      ctx.strokeStyle = "#333333";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, rackWidthPx, rack.uHeight * U_PX);
+
+      for (var u = 1; u <= rack.uHeight; u++) {
+        var uy = y + (u - 1) * U_PX;
+        ctx.strokeStyle = "#e5e7eb";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, uy);
+        ctx.lineTo(x + rackWidthPx, uy);
+        ctx.stroke();
+        ctx.fillStyle = "#9ca3af";
+        ctx.font = "9px sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(String(u), x - 6, uy + U_PX - 7);
+      }
+
+      rack.devices.forEach(function (d) {
+        var dy = y + (d.startU - 1) * U_PX;
+        var dh = d.uHeight * U_PX;
+        ctx.fillStyle = d.color;
+        ctx.fillRect(x + 2, dy + 1, rackWidthPx - 4, dh - 2);
+        ctx.strokeStyle = "rgba(0,0,0,0.35)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 2, dy + 1, rackWidthPx - 4, dh - 2);
+        ctx.fillStyle = contrastColor(d.color);
+        ctx.font = "11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(d.label, x + rackWidthPx / 2, dy + dh / 2, rackWidthPx - 10);
+      });
+    });
+
+    var link = document.createElement("a");
+    link.download = (state.projectName || "rack-diagram") + ".png";
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  }
+
+  // ---------- Excel export (SpreadsheetML) ----------
+  function xmlEscape(s) {
+    return String(s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  }
+
+  function rackDeviceRows(rack) {
+    var rows = [];
+    var sorted = rack.devices.slice().sort(function (a, b) { return a.startU - b.startU; });
+    var cursor = 1;
+    sorted.forEach(function (d) {
+      if (d.startU > cursor) {
+        rows.push({ empty: true, range: rangeLabel(cursor, d.startU - 1), height: d.startU - cursor });
+      }
+      var endU = d.startU + d.uHeight - 1;
+      rows.push({
+        empty: false, range: rangeLabel(d.startU, endU), height: d.uHeight,
+        label: d.label, category: d.category || "", color: d.color
+      });
+      cursor = endU + 1;
+    });
+    if (cursor <= rack.uHeight) {
+      rows.push({ empty: true, range: rangeLabel(cursor, rack.uHeight), height: rack.uHeight - cursor + 1 });
+    }
+    return rows;
+  }
+  function rangeLabel(start, end) { return start === end ? String(start) : (start + "-" + end); }
+
+  function exportExcel() {
+    if (state.racks.length === 0) { alert("ラックがありません"); return; }
+
+    var borderXml = '<Borders>' +
+      '<Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/>' +
+      '<Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/>' +
+      '<Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1"/>' +
+      '<Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1"/>' +
+      '</Borders>';
+
+    var fixedStyles =
+      '<Style ss:ID="Title"><Font ss:Bold="1" ss:Size="14"/></Style>' +
+      '<Style ss:ID="ColHead"><Font ss:Bold="1" ss:Color="#FFFFFF"/>' +
+        '<Interior ss:Color="#374151" ss:Pattern="Solid"/>' +
+        '<Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="Empty"><Font ss:Italic="1" ss:Color="#9CA3AF"/>' +
+        '<Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="EmptyL"><Font ss:Italic="1" ss:Color="#9CA3AF"/>' +
+        '<Alignment ss:Horizontal="Left" ss:Vertical="Center"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="Cell"><Alignment ss:Vertical="Center" ss:WrapText="1"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="CellCenter"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>';
+
+    var colorStyles = {};
+    var colorStyleCount = 0;
+    function styleForColor(hex) {
+      if (colorStyles[hex]) return colorStyles[hex].center;
+      colorStyleCount++;
+      var idCenter = "clr" + colorStyleCount + "c";
+      var idLeft = "clr" + colorStyleCount + "l";
+      var fontColor = contrastColor(hex);
+      colorStyles[hex] = { center: idCenter, left: idLeft };
+      colorStyles[hex].xml =
+        '<Style ss:ID="' + idCenter + '"><Interior ss:Color="' + hex + '" ss:Pattern="Solid"/>' +
+          '<Font ss:Color="' + fontColor + '"/><Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>' +
+        '<Style ss:ID="' + idLeft + '"><Interior ss:Color="' + hex + '" ss:Pattern="Solid"/>' +
+          '<Font ss:Color="' + fontColor + '"/><Alignment ss:Horizontal="Left" ss:Vertical="Center" ss:WrapText="1"/>' + borderXml + '</Style>';
+      return idCenter;
+    }
+
+    function cellStr(value, styleId) {
+      return '<Cell' + (styleId ? ' ss:StyleID="' + styleId + '"' : '') + '><Data ss:Type="String">' + xmlEscape(value) + '</Data></Cell>';
+    }
+    function cellNum(value, styleId) {
+      return '<Cell' + (styleId ? ' ss:StyleID="' + styleId + '"' : '') + '><Data ss:Type="Number">' + Number(value) + '</Data></Cell>';
+    }
+
+    var usedNames = {};
+    function sheetNameSafe(name) {
+      var safe = String(name).replace(/[:\\\/\?\*\[\]]/g, "_").substring(0, 31);
+      if (!safe) safe = "Sheet";
+      var base = safe, i = 1;
+      while (usedNames[safe]) {
+        var suffix = "_" + i;
+        safe = base.substring(0, 31 - suffix.length) + suffix;
+        i++;
+      }
+      usedNames[safe] = true;
+      return safe;
+    }
+
+    // overview sheet
+    var overviewRows = "";
+    state.racks.forEach(function (rack) {
+      rackDeviceRows(rack).filter(function (r) { return !r.empty; }).forEach(function (r) {
+        var centerStyle = styleForColor(r.color);
+        var leftStyle = colorStyles[r.color].left;
+        overviewRows += "<Row>" +
+          cellStr(rack.name, leftStyle) +
+          cellStr(r.range, centerStyle) +
+          cellStr(r.label, leftStyle) +
+          cellNum(r.height, centerStyle) +
+          cellStr(r.category, leftStyle) +
+          "</Row>";
+      });
+    });
+    var overviewSheet =
+      '<Worksheet ss:Name="' + sheetNameSafe("一覧") + '">' +
+        '<Table>' +
+          '<Column ss:Width="110"/><Column ss:Width="60"/><Column ss:Width="160"/><Column ss:Width="60"/><Column ss:Width="110"/>' +
+          '<Row ss:Height="18">' +
+            cellStr("ラック名", "ColHead") + cellStr("U範囲", "ColHead") + cellStr("機器名", "ColHead") +
+            cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
+          '</Row>' +
+          overviewRows +
+        '</Table>' +
+      '</Worksheet>';
+
+    // per-rack sheets
+    var rackSheets = state.racks.map(function (rack) {
+      var rowsXml = rackDeviceRows(rack).map(function (r) {
+        if (r.empty) {
+          return "<Row>" + cellStr(r.range, "CellCenter") + cellStr("(空き)", "EmptyL") +
+            cellNum(r.height, "CellCenter") + cellStr("-", "Empty") + "</Row>";
+        }
+        var centerStyle = styleForColor(r.color);
+        var leftStyle = colorStyles[r.color].left;
+        return "<Row>" + cellStr(r.range, centerStyle) + cellStr(r.label, leftStyle) +
+          cellNum(r.height, centerStyle) + cellStr(r.category, leftStyle) + "</Row>";
+      }).join("");
+
+      return '<Worksheet ss:Name="' + sheetNameSafe(rack.name) + '">' +
+        '<Table>' +
+          '<Column ss:Width="50"/><Column ss:Width="160"/><Column ss:Width="60"/><Column ss:Width="110"/>' +
+          '<Row ss:Height="22"><Cell ss:StyleID="Title" ss:MergeAcross="3"><Data ss:Type="String">' +
+            xmlEscape(rack.name + " (19インチ / " + rack.uHeight + "U)") + '</Data></Cell></Row>' +
+          '<Row ss:Height="18">' +
+            cellStr("U", "ColHead") + cellStr("機器名", "ColHead") + cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
+          '</Row>' +
+          rowsXml +
+        '</Table>' +
+      '</Worksheet>';
+    }).join("");
+
+    var colorStylesXml = Object.keys(colorStyles).map(function (k) { return colorStyles[k].xml; }).join("");
+
+    var xml = '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n' +
+      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ' +
+      'xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+      'xmlns:x="urn:schemas-microsoft-com:office:excel" ' +
+      'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" ' +
+      'xmlns:html="http://www.w3.org/TR/REC-html40">' +
+      '<Styles>' + fixedStyles + colorStylesXml + '</Styles>' +
+      overviewSheet + rackSheets +
+      '</Workbook>';
+
+    var blob = new Blob([xml], { type: "application/vnd.ms-excel" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = (state.projectName || "rack-diagram") + ".xls";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // ---------- init ----------
+  function renderAll() {
+    renderLibrary();
+    renderRacks();
+  }
+  renderAll();
+})();
+</script>
+</body>
+</html>
