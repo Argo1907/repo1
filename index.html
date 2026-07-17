@@ -99,6 +99,13 @@
   .rack-header .u-label { font-size: 11px; color: var(--muted); }
   .rack-delete { padding: 2px 6px; font-size: 12px; }
 
+  .rack-usage { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .rack-usage-text { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .rack-usage-track { flex: 1; height: 6px; border-radius: 3px; background: #e5e7eb; overflow: hidden; }
+  .rack-usage-fill { height: 100%; background: var(--accent); }
+  .rack-usage-fill.warn { background: #f59e0b; }
+  .rack-usage-fill.full { background: var(--danger); }
+
   .rack-body-wrap { display: flex; }
   .rack-numbers {
     display: flex; flex-direction: column; width: 24px; flex-shrink: 0;
@@ -422,6 +429,27 @@
     header.appendChild(uSuffix);
     header.appendChild(delBtn);
 
+    // usage summary
+    var usedU = rack.devices.reduce(function (sum, d) { return sum + d.uHeight; }, 0);
+    var pct = rack.uHeight > 0 ? Math.round((usedU / rack.uHeight) * 100) : 0;
+
+    var usage = document.createElement("div");
+    usage.className = "rack-usage";
+
+    var usageText = document.createElement("span");
+    usageText.className = "rack-usage-text";
+    usageText.textContent = "使用: " + usedU + "U / " + rack.uHeight + "U (" + pct + "%・空き" + (rack.uHeight - usedU) + "U)";
+
+    var usageTrack = document.createElement("div");
+    usageTrack.className = "rack-usage-track";
+    var usageFill = document.createElement("div");
+    usageFill.className = "rack-usage-fill" + (pct >= 100 ? " full" : pct >= 80 ? " warn" : "");
+    usageFill.style.width = Math.min(pct, 100) + "%";
+    usageTrack.appendChild(usageFill);
+
+    usage.appendChild(usageText);
+    usage.appendChild(usageTrack);
+
     // body
     var bodyWrap = document.createElement("div");
     bodyWrap.className = "rack-body-wrap";
@@ -448,6 +476,7 @@
     bodyWrap.appendChild(body);
 
     wrap.appendChild(header);
+    wrap.appendChild(usage);
     wrap.appendChild(bodyWrap);
     return wrap;
   }
