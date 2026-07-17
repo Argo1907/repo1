@@ -105,6 +105,7 @@
   .rack-usage-fill { height: 100%; background: var(--accent); }
   .rack-usage-fill.warn { background: #f59e0b; }
   .rack-usage-fill.full { background: var(--danger); }
+  .rack-totals { font-size: 11px; color: var(--muted); margin: -4px 0 10px; }
 
   .rack-body-wrap { display: flex; }
   .rack-numbers {
@@ -197,6 +198,10 @@
     <input type="number" id="tplHeight" min="1" max="60" value="1">
     <label>カテゴリ（任意）</label>
     <input type="text" id="tplCategory" placeholder="例: サーバー / ネットワーク / 電源">
+    <label>消費電力 (W)</label>
+    <input type="number" id="tplPower" min="0" step="1" value="0">
+    <label>重量 (kg)</label>
+    <input type="number" id="tplWeight" min="0" step="0.1" value="0">
     <label>色</label>
     <input type="color" id="tplColor" value="#60a5fa">
     <div class="modal-actions">
@@ -220,14 +225,14 @@
 
   function defaultLibrary() {
     return [
-      { id: uid(), name: "サーバー (1U)", uHeight: 1, color: "#60a5fa", category: "サーバー" },
-      { id: uid(), name: "サーバー (2U)", uHeight: 2, color: "#3b82f6", category: "サーバー" },
-      { id: uid(), name: "L2スイッチ", uHeight: 1, color: "#34d399", category: "ネットワーク" },
-      { id: uid(), name: "ファイアウォール", uHeight: 1, color: "#10b981", category: "ネットワーク" },
-      { id: uid(), name: "UPS", uHeight: 2, color: "#f59e0b", category: "電源" },
-      { id: uid(), name: "PDU", uHeight: 1, color: "#fbbf24", category: "電源" },
-      { id: uid(), name: "パッチパネル", uHeight: 1, color: "#a78bfa", category: "配線" },
-      { id: uid(), name: "ブランクパネル", uHeight: 1, color: "#d1d5db", category: "その他" }
+      { id: uid(), name: "サーバー (1U)", uHeight: 1, color: "#60a5fa", category: "サーバー", power: 150, weight: 12 },
+      { id: uid(), name: "サーバー (2U)", uHeight: 2, color: "#3b82f6", category: "サーバー", power: 280, weight: 22 },
+      { id: uid(), name: "L2スイッチ", uHeight: 1, color: "#34d399", category: "ネットワーク", power: 40, weight: 4 },
+      { id: uid(), name: "ファイアウォール", uHeight: 1, color: "#10b981", category: "ネットワーク", power: 60, weight: 5 },
+      { id: uid(), name: "UPS", uHeight: 2, color: "#f59e0b", category: "電源", power: 50, weight: 25 },
+      { id: uid(), name: "PDU", uHeight: 1, color: "#fbbf24", category: "電源", power: 10, weight: 3 },
+      { id: uid(), name: "パッチパネル", uHeight: 1, color: "#a78bfa", category: "配線", power: 0, weight: 2 },
+      { id: uid(), name: "ブランクパネル", uHeight: 1, color: "#d1d5db", category: "その他", power: 0, weight: 1 }
     ];
   }
 
@@ -282,6 +287,9 @@
     }
     return true;
   }
+  function formatNum(n) {
+    return (Math.round(n * 100) / 100).toString();
+  }
   function contrastColor(hex) {
     var c = hex.replace("#", "");
     if (c.length === 3) c = c.split("").map(function (ch) { return ch + ch; }).join("");
@@ -311,7 +319,8 @@
       name.textContent = tpl.name;
       var meta = document.createElement("div");
       meta.className = "lib-meta";
-      meta.textContent = tpl.uHeight + "U" + (tpl.category ? " ・ " + tpl.category : "");
+      meta.textContent = tpl.uHeight + "U" + (tpl.category ? " ・ " + tpl.category : "") +
+        " ・ " + (tpl.power || 0) + "W ・ " + (tpl.weight || 0) + "kg";
       info.appendChild(name);
       info.appendChild(meta);
 
@@ -450,6 +459,12 @@
     usage.appendChild(usageText);
     usage.appendChild(usageTrack);
 
+    var totalPower = rack.devices.reduce(function (sum, d) { return sum + (d.power || 0); }, 0);
+    var totalWeight = rack.devices.reduce(function (sum, d) { return sum + (d.weight || 0); }, 0);
+    var totals = document.createElement("div");
+    totals.className = "rack-totals";
+    totals.textContent = "消費電力合計: " + formatNum(totalPower) + "W ・ 重量合計: " + formatNum(totalWeight) + "kg";
+
     // body
     var bodyWrap = document.createElement("div");
     bodyWrap.className = "rack-body-wrap";
@@ -477,6 +492,7 @@
 
     wrap.appendChild(header);
     wrap.appendChild(usage);
+    wrap.appendChild(totals);
     wrap.appendChild(bodyWrap);
     return wrap;
   }
@@ -490,7 +506,7 @@
     el.style.color = contrastColor(dev.color);
     el.textContent = dev.label;
     el.draggable = true;
-    el.title = dev.label + " (" + dev.uHeight + "U) - ダブルクリックで名称変更";
+    el.title = dev.label + " (" + dev.uHeight + "U ・ " + (dev.power || 0) + "W ・ " + (dev.weight || 0) + "kg) - ダブルクリックで名称変更";
 
     el.addEventListener("click", function (e) {
       e.stopPropagation();
@@ -585,6 +601,8 @@
             uHeight: tpl.uHeight,
             color: tpl.color,
             category: tpl.category || "",
+            power: tpl.power || 0,
+            weight: tpl.weight || 0,
             startU: clampedStart
           });
           persist();
@@ -616,6 +634,8 @@
     document.getElementById("tplName").value = tpl ? tpl.name : "";
     document.getElementById("tplHeight").value = tpl ? tpl.uHeight : 1;
     document.getElementById("tplCategory").value = tpl ? (tpl.category || "") : "";
+    document.getElementById("tplPower").value = tpl ? (tpl.power || 0) : 0;
+    document.getElementById("tplWeight").value = tpl ? (tpl.weight || 0) : 0;
     document.getElementById("tplColor").value = tpl ? tpl.color : "#60a5fa";
     document.getElementById("templateModal").classList.remove("hidden");
     document.getElementById("tplName").focus();
@@ -634,15 +654,22 @@
     var name = document.getElementById("tplName").value.trim();
     var height = parseInt(document.getElementById("tplHeight").value, 10);
     var category = document.getElementById("tplCategory").value.trim();
+    var power = parseFloat(document.getElementById("tplPower").value) || 0;
+    var weight = parseFloat(document.getElementById("tplWeight").value) || 0;
     var color = document.getElementById("tplColor").value;
     if (!name) { alert("名称を入力してください"); return; }
     if (!height || height < 1) { alert("高さ(U)は1以上を指定してください"); return; }
+    if (power < 0) { alert("消費電力は0以上を指定してください"); return; }
+    if (weight < 0) { alert("重量は0以上を指定してください"); return; }
 
     if (editingTemplateId) {
       var tpl = state.library.find(function (t) { return t.id === editingTemplateId; });
-      if (tpl) { tpl.name = name; tpl.uHeight = height; tpl.category = category; tpl.color = color; }
+      if (tpl) {
+        tpl.name = name; tpl.uHeight = height; tpl.category = category;
+        tpl.power = power; tpl.weight = weight; tpl.color = color;
+      }
     } else {
-      state.library.push({ id: uid(), name: name, uHeight: height, category: category, color: color });
+      state.library.push({ id: uid(), name: name, uHeight: height, category: category, power: power, weight: weight, color: color });
     }
     persist();
     renderLibrary();
@@ -737,10 +764,10 @@
   // ---------- PNG export ----------
   function exportPng() {
     if (state.racks.length === 0) { alert("ラックがありません"); return; }
-    var gap = 40, headerH = 34, marginTop = 16, rackWidthPx = 220, numbersWidth = 22;
+    var gap = 40, headerH = 34, subHeaderH = 16, marginTop = 16, rackWidthPx = 220, numbersWidth = 22;
     var maxU = Math.max.apply(null, state.racks.map(function (r) { return r.uHeight; }));
     var totalWidth = gap + state.racks.length * (rackWidthPx + numbersWidth + gap);
-    var totalHeight = headerH + marginTop + maxU * U_PX + 30;
+    var totalHeight = headerH + subHeaderH + marginTop + maxU * U_PX + 30;
 
     var canvas = document.createElement("canvas");
     canvas.width = totalWidth;
@@ -751,13 +778,20 @@
 
     state.racks.forEach(function (rack, idx) {
       var x = gap + idx * (rackWidthPx + numbersWidth + gap) + numbersWidth;
-      var y = headerH + marginTop;
+      var y = headerH + subHeaderH + marginTop;
+      var totalPower = rack.devices.reduce(function (s, d) { return s + (d.power || 0); }, 0);
+      var totalWeight = rack.devices.reduce(function (s, d) { return s + (d.weight || 0); }, 0);
 
       ctx.fillStyle = "#111827";
       ctx.font = "bold 13px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
       ctx.fillText(rack.name + " (19インチ / " + rack.uHeight + "U)", x + rackWidthPx / 2, headerH);
+
+      ctx.fillStyle = "#6b7280";
+      ctx.font = "10px sans-serif";
+      ctx.fillText("消費電力: " + formatNum(totalPower) + "W ・ 重量: " + formatNum(totalWeight) + "kg",
+        x + rackWidthPx / 2, headerH + subHeaderH - 2);
 
       ctx.strokeStyle = "#333333";
       ctx.lineWidth = 2;
@@ -817,7 +851,8 @@
       var endU = d.startU + d.uHeight - 1;
       rows.push({
         empty: false, range: rangeLabel(d.startU, endU), height: d.uHeight,
-        label: d.label, category: d.category || "", color: d.color
+        label: d.label, category: d.category || "", color: d.color,
+        power: d.power || 0, weight: d.weight || 0
       });
       cursor = endU + 1;
     });
@@ -900,16 +935,20 @@
           cellStr(r.label, leftStyle) +
           cellNum(r.height, centerStyle) +
           cellStr(r.category, leftStyle) +
+          cellNum(r.power, centerStyle) +
+          cellNum(r.weight, centerStyle) +
           "</Row>";
       });
     });
     var overviewSheet =
       '<Worksheet ss:Name="' + sheetNameSafe("一覧") + '">' +
         '<Table>' +
-          '<Column ss:Width="110"/><Column ss:Width="60"/><Column ss:Width="160"/><Column ss:Width="60"/><Column ss:Width="110"/>' +
+          '<Column ss:Width="110"/><Column ss:Width="60"/><Column ss:Width="160"/><Column ss:Width="60"/>' +
+          '<Column ss:Width="110"/><Column ss:Width="70"/><Column ss:Width="70"/>' +
           '<Row ss:Height="18">' +
             cellStr("ラック名", "ColHead") + cellStr("U範囲", "ColHead") + cellStr("機器名", "ColHead") +
             cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
+            cellStr("消費電力(W)", "ColHead") + cellStr("重量(kg)", "ColHead") +
           '</Row>' +
           overviewRows +
         '</Table>' +
@@ -917,26 +956,40 @@
 
     // per-rack sheets
     var rackSheets = state.racks.map(function (rack) {
-      var rowsXml = rackDeviceRows(rack).map(function (r) {
+      var deviceRows = rackDeviceRows(rack);
+      var rowsXml = deviceRows.map(function (r) {
         if (r.empty) {
           return "<Row>" + cellStr(r.range, "CellCenter") + cellStr("(空き)", "EmptyL") +
-            cellNum(r.height, "CellCenter") + cellStr("-", "Empty") + "</Row>";
+            cellNum(r.height, "CellCenter") + cellStr("-", "Empty") +
+            cellStr("-", "Empty") + cellStr("-", "Empty") + "</Row>";
         }
         var centerStyle = styleForColor(r.color);
         var leftStyle = colorStyles[r.color].left;
         return "<Row>" + cellStr(r.range, centerStyle) + cellStr(r.label, leftStyle) +
-          cellNum(r.height, centerStyle) + cellStr(r.category, leftStyle) + "</Row>";
+          cellNum(r.height, centerStyle) + cellStr(r.category, leftStyle) +
+          cellNum(r.power, centerStyle) + cellNum(r.weight, centerStyle) + "</Row>";
       }).join("");
+
+      var totalPower = deviceRows.reduce(function (s, r) { return s + (r.empty ? 0 : r.power); }, 0);
+      var totalWeight = deviceRows.reduce(function (s, r) { return s + (r.empty ? 0 : r.weight); }, 0);
+      var totalRow = "<Row ss:Height=\"18\"><Cell ss:StyleID=\"ColHead\" ss:MergeAcross=\"1\">" +
+        "<Data ss:Type=\"String\">合計</Data></Cell>" +
+        cellStr("", "ColHead") +
+        cellStr("", "ColHead") +
+        cellNum(totalPower, "ColHead") + cellNum(totalWeight, "ColHead") + "</Row>";
 
       return '<Worksheet ss:Name="' + sheetNameSafe(rack.name) + '">' +
         '<Table>' +
           '<Column ss:Width="50"/><Column ss:Width="160"/><Column ss:Width="60"/><Column ss:Width="110"/>' +
-          '<Row ss:Height="22"><Cell ss:StyleID="Title" ss:MergeAcross="3"><Data ss:Type="String">' +
+          '<Column ss:Width="90"/><Column ss:Width="80"/>' +
+          '<Row ss:Height="22"><Cell ss:StyleID="Title" ss:MergeAcross="5"><Data ss:Type="String">' +
             xmlEscape(rack.name + " (19インチ / " + rack.uHeight + "U)") + '</Data></Cell></Row>' +
           '<Row ss:Height="18">' +
             cellStr("U", "ColHead") + cellStr("機器名", "ColHead") + cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
+            cellStr("消費電力(W)", "ColHead") + cellStr("重量(kg)", "ColHead") +
           '</Row>' +
           rowsXml +
+          totalRow +
         '</Table>' +
       '</Worksheet>';
     }).join("");
