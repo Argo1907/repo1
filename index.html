@@ -956,7 +956,11 @@
       '<Style ss:ID="EmptyL"><Font ss:Italic="1" ss:Color="#9CA3AF"/>' +
         '<Alignment ss:Horizontal="Left" ss:Vertical="Center"/>' + borderXml + '</Style>' +
       '<Style ss:ID="Cell"><Alignment ss:Vertical="Center" ss:WrapText="1"/>' + borderXml + '</Style>' +
-      '<Style ss:ID="CellCenter"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>';
+      '<Style ss:ID="CellCenter"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="DiagU"><Font ss:Size="8" ss:Color="#6B7280"/>' +
+        '<Alignment ss:Horizontal="Right" ss:Vertical="Center"/></Style>' +
+      '<Style ss:ID="DiagEmpty"><Interior ss:Color="#FBFBFC" ss:Pattern="Solid"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="DiagHeader"><Font ss:Bold="1" ss:Size="11"/></Style>';
 
     var colorStyles = {};
     var colorStyleCount = 0;
@@ -965,14 +969,46 @@
       colorStyleCount++;
       var idCenter = "clr" + colorStyleCount + "c";
       var idLeft = "clr" + colorStyleCount + "l";
+      var idDiag = "clr" + colorStyleCount + "d";
       var fontColor = contrastColor(hex);
-      colorStyles[hex] = { center: idCenter, left: idLeft };
+      colorStyles[hex] = { center: idCenter, left: idLeft, diag: idDiag };
       colorStyles[hex].xml =
         '<Style ss:ID="' + idCenter + '"><Interior ss:Color="' + hex + '" ss:Pattern="Solid"/>' +
           '<Font ss:Color="' + fontColor + '"/><Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>' +
         '<Style ss:ID="' + idLeft + '"><Interior ss:Color="' + hex + '" ss:Pattern="Solid"/>' +
-          '<Font ss:Color="' + fontColor + '"/><Alignment ss:Horizontal="Left" ss:Vertical="Center" ss:WrapText="1"/>' + borderXml + '</Style>';
+          '<Font ss:Color="' + fontColor + '"/><Alignment ss:Horizontal="Left" ss:Vertical="Center" ss:WrapText="1"/>' + borderXml + '</Style>' +
+        '<Style ss:ID="' + idDiag + '"><Interior ss:Color="' + hex + '" ss:Pattern="Solid"/>' +
+          '<Font ss:Color="' + fontColor + '" ss:Size="9"/>' +
+          '<Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/>' + borderXml + '</Style>';
       return idCenter;
+    }
+
+    // ラック図（U数分の行に色分けしたセルを積み上げた図）を生成
+    function buildDiagramRows(rack) {
+      var sorted = rack.devices.slice().sort(function (a, b) {
+        return (b.startU + b.uHeight) - (a.startU + a.uHeight);
+      });
+      var idx = 0, skip = 0, rows = [];
+      for (var u = rack.uHeight; u >= 1; u--) {
+        var uCell = cellStr(String(u), "DiagU");
+        var contentCell;
+        if (skip > 0) {
+          skip--;
+          contentCell = "";
+        } else if (idx < sorted.length && (sorted[idx].startU + sorted[idx].uHeight - 1) === u) {
+          var dev = sorted[idx];
+          idx++;
+          styleForColor(dev.color);
+          var mergeAttr = dev.uHeight > 1 ? ' ss:MergeDown="' + (dev.uHeight - 1) + '"' : '';
+          contentCell = '<Cell ss:StyleID="' + colorStyles[dev.color].diag + '"' + mergeAttr +
+            '><Data ss:Type="String">' + xmlEscape(dev.label) + '</Data></Cell>';
+          skip = dev.uHeight - 1;
+        } else {
+          contentCell = '<Cell ss:StyleID="DiagEmpty"></Cell>';
+        }
+        rows.push('<Row ss:Height="13">' + uCell + contentCell + '</Row>');
+      }
+      return rows.join("");
     }
 
     function cellStr(value, styleId) {
@@ -1056,18 +1092,26 @@
         cellStr("", "ColHead") +
         cellNum(totalPower, "ColHead") + cellNum(totalWeight, "ColHead") + "</Row>";
 
+      var diagramHeaderRow = '<Row ss:Height="16"><Cell ss:StyleID="DiagHeader"><Data ss:Type="String">ラック図（U1 = 最下段）</Data></Cell></Row>';
+      var diagramRows = buildDiagramRows(rack);
+      var spacerRow = "<Row ss:Height=\"10\"></Row>";
+      var tableHeaderRow = '<Row ss:Height="18">' +
+            cellStr("U", "ColHead") + cellStr("表示名", "ColHead") +
+            cellStr("モデル", "ColHead") + cellStr("ホスト名", "ColHead") +
+            cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
+            cellStr("消費電力(W)", "ColHead") + cellStr("重量(kg)", "ColHead") +
+          '</Row>';
+
       return '<Worksheet ss:Name="' + sheetNameSafe(rack.name) + '">' +
         '<Table>' +
           '<Column ss:Width="50"/><Column ss:Width="140"/><Column ss:Width="150"/><Column ss:Width="100"/>' +
           '<Column ss:Width="60"/><Column ss:Width="110"/><Column ss:Width="90"/><Column ss:Width="80"/>' +
           '<Row ss:Height="22"><Cell ss:StyleID="Title" ss:MergeAcross="7"><Data ss:Type="String">' +
             xmlEscape(rack.name + " (19インチ / " + rack.uHeight + "U)") + '</Data></Cell></Row>' +
-          '<Row ss:Height="18">' +
-            cellStr("U", "ColHead") + cellStr("表示名", "ColHead") +
-            cellStr("モデル", "ColHead") + cellStr("ホスト名", "ColHead") +
-            cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
-            cellStr("消費電力(W)", "ColHead") + cellStr("重量(kg)", "ColHead") +
-          '</Row>' +
+          diagramHeaderRow +
+          diagramRows +
+          spacerRow +
+          tableHeaderRow +
           rowsXml +
           totalRow +
         '</Table>' +
