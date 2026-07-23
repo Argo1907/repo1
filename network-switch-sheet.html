@@ -242,6 +242,12 @@
     { value: "1000full", label: "1000M Full" },
     { value: "10gfull", label: "10G Full" }
   ];
+  var CHANNEL_MODE_OPTIONS = [
+    { value: "lacp-active", label: "LACP Active" },
+    { value: "lacp-passive", label: "LACP Passive" },
+    { value: "static", label: "Static (On)" },
+    { value: "pagp", label: "PAgP" }
+  ];
 
   function labelOf(options, value) {
     for (var i = 0; i < options.length; i++) if (options[i].value === value) return options[i].label;
@@ -262,13 +268,24 @@
     return ports;
   }
 
+  function newPortChannel(name) {
+    return { id: uid(), name: name, mode: "lacp-active", memberPorts: "", purpose: "", connectedDevice: "",
+      status: "enabled", vlanMode: "access", vlan: "", nativeVlan: "", notes: "" };
+  }
+
   function defaultSwitch(index) {
     return {
       id: uid(), name: "スイッチ " + index, model: "", serialNumber: "", hostname: "", location: "",
       managementIp: "", subnetMask: "", gateway: "", managementVlan: "",
       firmwareVersion: "", snmpCommunity: "", ntpServer: "", syslogServer: "", adminUser: "",
-      notes: "", ports: generatePorts(24)
+      notes: "", ports: generatePorts(24), portChannels: []
     };
+  }
+
+  // 古い保存データ（ポートチャネル追加前）との互換性を保つための補完
+  function normalizeSwitch(sw) {
+    if (!Array.isArray(sw.portChannels)) sw.portChannels = [];
+    return sw;
   }
 
   function defaultProject() {
@@ -288,6 +305,7 @@
       if (!raw) return null;
       var data = JSON.parse(raw);
       if (!data || !Array.isArray(data.switches)) return null;
+      data.switches.forEach(normalizeSwitch);
       return data;
     } catch (e) { return null; }
   }
@@ -323,10 +341,11 @@
       dupBtn.textContent = "📄 複製";
       dupBtn.addEventListener("click", function (e) {
         e.stopPropagation();
-        var copy = JSON.parse(JSON.stringify(sw));
+        var copy = normalizeSwitch(JSON.parse(JSON.stringify(sw)));
         copy.id = uid();
         copy.name = sw.name + " のコピー";
         copy.ports.forEach(function (p) { p.id = uid(); });
+        copy.portChannels.forEach(function (pc) { pc.id = uid(); });
         var idx = state.switches.indexOf(sw);
         state.switches.splice(idx + 1, 0, copy);
         selectedSwitchId = copy.id;
@@ -374,6 +393,7 @@
 
     area.appendChild(renderBasicCard(sw));
     area.appendChild(renderPortsCard(sw));
+    area.appendChild(renderPortChannelsCard(sw));
   }
 
   function fieldBlock(labelText, inputEl, wide) {
@@ -590,6 +610,121 @@
     return tr;
   }
 
+  // ---------- port channels (link aggregation) ----------
+  function renderPortChannelsCard(sw) {
+    var card = document.createElement("div");
+    card.className = "card";
+    var h3 = document.createElement("h3");
+    h3.textContent = "ポートチャネル（論理インターフェース）設定";
+    card.appendChild(h3);
+
+    var toolbar = document.createElement("div");
+    toolbar.className = "port-toolbar";
+    var countLabel = document.createElement("label");
+    countLabel.textContent = "ポートチャネル数: " + sw.portChannels.length;
+    var addBtn = document.createElement("button");
+    addBtn.textContent = "+ ポートチャネル追加";
+    addBtn.addEventListener("click", function () {
+      sw.portChannels.push(newPortChannel("Po" + (sw.portChannels.length + 1)));
+      persist();
+      renderEditor();
+    });
+    toolbar.appendChild(countLabel);
+    toolbar.appendChild(addBtn);
+    card.appendChild(toolbar);
+
+    if (sw.portChannels.length === 0) {
+      var hint = document.createElement("div");
+      hint.className = "empty-hint";
+      hint.style.margin = "10px 0";
+      hint.textContent = "LACP/EtherChannel等のリンクアグリゲーションを使用する場合はここに追加してください";
+      card.appendChild(hint);
+      return card;
+    }
+
+    card.appendChild(renderPortChannelsTable(sw));
+    return card;
+  }
+
+  function renderPortChannelsTable(sw) {
+    var wrap = document.createElement("div");
+    wrap.className = "port-table-wrap";
+    var table = document.createElement("table");
+    table.className = "port-table";
+
+    var thead = document.createElement("thead");
+    var headRow = document.createElement("tr");
+    ["名称", "モード", "所属ポート", "用途", "接続先機器", "状態", "VLANモード", "VLAN", "ネイティブVLAN", "備考", ""]
+      .forEach(function (t) {
+        var th = document.createElement("th");
+        th.textContent = t;
+        headRow.appendChild(th);
+      });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    var tbody = document.createElement("tbody");
+    sw.portChannels.forEach(function (pc) {
+      tbody.appendChild(renderPortChannelRow(sw, pc));
+    });
+    table.appendChild(tbody);
+
+    wrap.appendChild(table);
+    return wrap;
+  }
+
+  function renderPortChannelRow(sw, pc) {
+    var tr = document.createElement("tr");
+
+    tr.appendChild(textCell(pc, "name", "70px"));
+    tr.appendChild(selectCell(pc, "mode", CHANNEL_MODE_OPTIONS));
+    tr.appendChild(textCell(pc, "memberPorts", "140px"));
+    tr.appendChild(textCell(pc, "purpose", "110px"));
+    tr.appendChild(textCell(pc, "connectedDevice", "110px"));
+    tr.appendChild(selectCell(pc, "status", STATUS_OPTIONS));
+    tr.appendChild(selectCell(pc, "vlanMode", MODE_OPTIONS, function () {
+      nativeInput.disabled = (pc.vlanMode === "access");
+      vlanInput.placeholder = pc.vlanMode === "trunk" ? "許可VLAN 例: 10,20,30" : "VLAN ID 例: 10";
+    }));
+
+    var vlanTd = document.createElement("td");
+    var vlanInput = document.createElement("input");
+    vlanInput.type = "text";
+    vlanInput.value = pc.vlan || "";
+    vlanInput.style.minWidth = "110px";
+    vlanInput.placeholder = pc.vlanMode === "trunk" ? "許可VLAN 例: 10,20,30" : "VLAN ID 例: 10";
+    vlanInput.addEventListener("input", function () { pc.vlan = vlanInput.value; persist(); });
+    vlanTd.appendChild(vlanInput);
+    tr.appendChild(vlanTd);
+
+    var nativeTd = document.createElement("td");
+    var nativeInput = document.createElement("input");
+    nativeInput.type = "text";
+    nativeInput.value = pc.nativeVlan || "";
+    nativeInput.style.minWidth = "90px";
+    nativeInput.disabled = (pc.vlanMode === "access");
+    nativeInput.addEventListener("input", function () { pc.nativeVlan = nativeInput.value; persist(); });
+    nativeTd.appendChild(nativeInput);
+    tr.appendChild(nativeTd);
+
+    tr.appendChild(textCell(pc, "notes", "100px"));
+
+    var delTd = document.createElement("td");
+    delTd.className = "col-del";
+    var delBtn = document.createElement("button");
+    delBtn.className = "small danger";
+    delBtn.textContent = "削除";
+    delBtn.addEventListener("click", function () {
+      sw.portChannels = sw.portChannels.filter(function (p) { return p.id !== pc.id; });
+      persist();
+      renderEditor();
+    });
+    delTd.appendChild(delBtn);
+    tr.appendChild(delTd);
+
+    return tr;
+  }
+
   // ---------- port count modal ----------
   var pcTargetSwitch = null;
   function openPortCountModal(sw) {
@@ -670,6 +805,7 @@
       try {
         var data = JSON.parse(reader.result);
         if (!data || !Array.isArray(data.switches)) throw new Error("invalid format");
+        data.switches.forEach(normalizeSwitch);
         state = data;
         selectedSwitchId = state.switches.length ? state.switches[0].id : null;
         document.getElementById("projectName").value = state.projectName || "無題プロジェクト";
@@ -743,6 +879,30 @@
       });
       html += '</tbody></table>';
 
+      if (sw.portChannels.length > 0) {
+        html += '<div class="print-notes" style="margin-top:12px;margin-bottom:4px;"><strong>ポートチャネル（論理インターフェース）</strong></div>';
+        html += '<table class="print-ports"><thead><tr>' +
+          '<th>名称</th><th class="center">モード</th><th>所属ポート</th><th>用途</th><th>接続先機器</th>' +
+          '<th class="center">状態</th><th class="center">VLANモード</th><th>VLAN</th>' +
+          '<th class="center">ネイティブVLAN</th><th>備考</th>' +
+          '</tr></thead><tbody>';
+        sw.portChannels.forEach(function (pc) {
+          html += '<tr>' +
+            '<td>' + escapeHtml(pc.name) + '</td>' +
+            '<td class="center">' + escapeHtml(labelOf(CHANNEL_MODE_OPTIONS, pc.mode)) + '</td>' +
+            '<td>' + escapeHtml(pc.memberPorts) + '</td>' +
+            '<td>' + escapeHtml(pc.purpose) + '</td>' +
+            '<td>' + escapeHtml(pc.connectedDevice) + '</td>' +
+            '<td class="center">' + escapeHtml(labelOf(STATUS_OPTIONS, pc.status)) + '</td>' +
+            '<td class="center">' + escapeHtml(labelOf(MODE_OPTIONS, pc.vlanMode)) + '</td>' +
+            '<td>' + escapeHtml(pc.vlan) + '</td>' +
+            '<td class="center">' + (pc.vlanMode === "trunk" ? escapeHtml(pc.nativeVlan) : "-") + '</td>' +
+            '<td>' + escapeHtml(pc.notes) + '</td>' +
+            '</tr>';
+        });
+        html += '</tbody></table>';
+      }
+
       if (sw.notes) {
         html += '<div class="print-notes"><strong>備考:</strong> ' + escapeHtml(sw.notes) + '</div>';
       }
@@ -797,7 +957,8 @@
       '<Style ss:ID="KeyCell"><Font ss:Bold="1"/><Interior ss:Color="#EEEEEE" ss:Pattern="Solid"/>' +
         '<Alignment ss:Vertical="Center"/>' + borderXml + '</Style>' +
       '<Style ss:ID="Cell"><Alignment ss:Vertical="Center" ss:WrapText="1"/>' + borderXml + '</Style>' +
-      '<Style ss:ID="CellCenter"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>';
+      '<Style ss:ID="CellCenter"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="SectionHead"><Font ss:Bold="1" ss:Size="11"/></Style>';
 
     // overview sheet
     var overviewRows = "";
@@ -866,6 +1027,28 @@
           "</Row>";
       }).join("");
 
+      var channelSection = "";
+      if (sw.portChannels.length > 0) {
+        var channelTitleRow = '<Row ss:Height="18"><Cell ss:StyleID="SectionHead"><Data ss:Type="String">' +
+          'ポートチャネル（論理インターフェース）</Data></Cell></Row>';
+        var channelHeaderRow = '<Row ss:Height="18">' +
+          cellStr("名称", "ColHead") + cellStr("モード", "ColHead") + cellStr("所属ポート", "ColHead") +
+          cellStr("用途", "ColHead") + cellStr("接続先機器", "ColHead") + cellStr("状態", "ColHead") +
+          cellStr("VLANモード", "ColHead") + cellStr("VLAN", "ColHead") +
+          cellStr("ネイティブVLAN", "ColHead") + cellStr("備考", "ColHead") +
+          '</Row>';
+        var channelRows = sw.portChannels.map(function (pc) {
+          return "<Row>" +
+            cellStr(pc.name, "CellCenter") + cellStr(labelOf(CHANNEL_MODE_OPTIONS, pc.mode), "CellCenter") +
+            cellStr(pc.memberPorts, "Cell") + cellStr(pc.purpose, "Cell") + cellStr(pc.connectedDevice, "Cell") +
+            cellStr(labelOf(STATUS_OPTIONS, pc.status), "CellCenter") +
+            cellStr(labelOf(MODE_OPTIONS, pc.vlanMode), "CellCenter") + cellStr(pc.vlan, "CellCenter") +
+            cellStr(pc.vlanMode === "trunk" ? pc.nativeVlan : "-", "CellCenter") + cellStr(pc.notes, "Cell") +
+            "</Row>";
+        }).join("");
+        channelSection = spacerRow + channelTitleRow + channelHeaderRow + channelRows;
+      }
+
       return '<Worksheet ss:Name="' + sheetNameSafe(sw.name || "スイッチ") + '">' +
         '<Table>' +
           '<Column ss:Width="45"/><Column ss:Width="140"/><Column ss:Width="140"/>' +
@@ -877,6 +1060,7 @@
           spacerRow +
           portHeaderRow +
           portRows +
+          channelSection +
         '</Table>' +
       '</Worksheet>';
     }).join("");
