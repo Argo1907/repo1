@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ネットワークスイッチ パラメーターシート作成ツール</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel-bg: #ffffff;
+    --border: #d8dbe0;
+    --text: #222;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --danger: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  .toolbar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px;
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .toolbar .brand { font-weight: 700; font-size: 16px; white-space: nowrap; }
+  .toolbar input#projectName {
+    font-size: 14px; padding: 6px 10px; border: 1px solid var(--border);
+    border-radius: 6px; min-width: 220px;
+  }
+  .toolbar-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+
+  button {
+    cursor: pointer; border: 1px solid var(--border); background: #fff;
+    padding: 6px 12px; border-radius: 6px; font-size: 13px; color: var(--text);
+  }
+  button:hover { background: #f0f1f3; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { background: var(--accent-hover); }
+  button.danger { color: var(--danger); border-color: #f3c2c2; }
+  button.small { padding: 2px 8px; font-size: 12px; }
+
+  .workspace { display: flex; flex: 1; min-height: 0; }
+
+  .switch-panel {
+    width: 260px; flex-shrink: 0;
+    background: var(--panel-bg);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    padding: 14px;
+    overflow-y: auto;
+  }
+  .switch-panel h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  #btnAddSwitch { margin-bottom: 12px; width: 100%; }
+
+  .switch-list { display: flex; flex-direction: column; gap: 8px; }
+  .sw-item {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px; background: #fafafa; cursor: pointer;
+  }
+  .sw-item.active { border-color: var(--accent); background: #eef4ff; }
+  .sw-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sw-meta { font-size: 11px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sw-actions { display: flex; gap: 4px; margin-top: 6px; }
+  .sw-actions button { padding: 2px 6px; font-size: 11px; }
+
+  .editor-area { flex: 1; overflow: auto; padding: 24px; }
+  .empty-hint { color: var(--muted); font-size: 14px; margin: 40px auto; text-align: center; }
+
+  .card {
+    background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px; margin-bottom: 20px;
+  }
+  .card h3 { margin: 0 0 14px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+
+  .basic-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 16px;
+  }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .field input[type=text], .field textarea {
+    width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+    font-family: inherit;
+  }
+  .field.wide { grid-column: 1 / -1; }
+  .field textarea { resize: vertical; min-height: 50px; }
+
+  .port-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .port-toolbar label { font-size: 12px; color: var(--muted); }
+  .port-toolbar input[type=number] { width: 70px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; }
+
+  .port-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table.port-table { border-collapse: collapse; width: 100%; font-size: 12px; min-width: 1100px; }
+  table.port-table th, table.port-table td {
+    border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: left; white-space: nowrap;
+  }
+  table.port-table th {
+    background: #374151; color: #fff; font-weight: 600; position: sticky; top: 0; font-size: 11px;
+  }
+  table.port-table tr:nth-child(even) { background: #fafbfc; }
+  table.port-table input[type=text] {
+    width: 100%; min-width: 90px; border: 1px solid transparent; border-radius: 4px; padding: 3px 5px; font-size: 12px;
+  }
+  table.port-table input[type=text]:hover, table.port-table input[type=text]:focus { border-color: var(--border); background: #fff; }
+  table.port-table select {
+    border: 1px solid var(--border); border-radius: 4px; padding: 3px 4px; font-size: 12px; background: #fff;
+  }
+  table.port-table .col-no { text-align: center; font-weight: 600; color: var(--muted); width: 36px; }
+  table.port-table .col-poe { text-align: center; }
+  table.port-table .col-del button { padding: 1px 6px; font-size: 11px; }
+
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.35);
+    display: flex; align-items: center; justify-content: center; z-index: 50;
+  }
+  .modal-overlay.hidden { display: none; }
+  .modal {
+    background: #fff; border-radius: 10px; padding: 20px; width: 320px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.2);
+  }
+  .modal h3 { margin: 0 0 14px; font-size: 15px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .modal input[type=text], .modal input[type=number] {
+    width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+  /* ---------- print view ---------- */
+  #printArea { display: none; }
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    body * { visibility: visible; }
+    #app { display: none !important; }
+    #printArea { display: block; }
+    .print-sheet { page-break-after: always; }
+    .print-sheet:last-child { page-break-after: auto; }
+    .print-title { font-size: 16px; font-weight: 700; margin: 0 0 4px; }
+    .print-sub { font-size: 11px; color: #555; margin: 0 0 12px; }
+    .print-basic {
+      width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10.5px;
+    }
+    .print-basic td { border: 1px solid #999; padding: 3px 6px; }
+    .print-basic td.k { background: #eee; font-weight: 600; width: 130px; }
+    .print-ports { width: 100%; border-collapse: collapse; font-size: 9.5px; }
+    .print-ports th, .print-ports td { border: 1px solid #999; padding: 2px 4px; text-align: left; }
+    .print-ports th { background: #374151; color: #fff; }
+    .print-ports td.center, .print-ports th.center { text-align: center; }
+    .print-notes { margin-top: 10px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="toolbar">
+    <div class="brand">🔌 スイッチ パラメーターシート作成ツール</div>
+    <input id="projectName" type="text" value="無題プロジェクト" title="プロジェクト名">
+    <div class="toolbar-actions">
+      <button id="btnSaveJson">💾 保存</button>
+      <button id="btnLoadJson">📂 読み込み</button>
+      <button id="btnPrint">🖨 印刷/PDF</button>
+      <button id="btnExportExcel">📊 Excel出力</button>
+      <button id="btnNewProject" class="danger">🗑 新規作成</button>
+      <input type="file" id="fileInput" accept="application/json" hidden>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="switch-panel">
+      <h2>スイッチ一覧</h2>
+      <button id="btnAddSwitch" class="primary">+ スイッチ追加</button>
+      <div id="switchList" class="switch-list"></div>
+    </aside>
+    <main id="editorArea" class="editor-area"></main>
+  </div>
+</div>
+
+<div id="printArea"></div>
+
+<div id="portCountModal" class="modal-overlay hidden">
+  <div class="modal">
+    <h3>ポート数を変更</h3>
+    <label>ポート数</label>
+    <input type="number" id="pcInput" min="1" max="256" value="24">
+    <p style="font-size:12px;color:#6b7280;margin-top:10px;">
+      既存のポート設定は保持されます。ポート数を減らすと、範囲外のポート設定は削除されます。
+    </p>
+    <div class="modal-actions">
+      <button id="pcCancel">キャンセル</button>
+      <button id="pcApply" class="primary">反映</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "networkSwitchSheetTool.project";
+
+  function uid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "id-" + Math.random().toString(36).slice(2) + "-" + Date.now();
+  }
+
+  var BASIC_FIELDS = [
+    { key: "model", label: "モデル", placeholder: "例: Cisco Catalyst 9200-24P" },
+    { key: "hostname", label: "ホスト名", placeholder: "例: sw-core01" },
+    { key: "location", label: "設置場所", placeholder: "例: 東京DC 3F ラックA-12" },
+    { key: "managementIp", label: "管理IPアドレス", placeholder: "例: 192.168.1.10" },
+    { key: "subnetMask", label: "サブネットマスク", placeholder: "例: 255.255.255.0" },
+    { key: "gateway", label: "デフォルトゲートウェイ", placeholder: "例: 192.168.1.1" },
+    { key: "managementVlan", label: "管理VLAN", placeholder: "例: VLAN10" },
+    { key: "firmwareVersion", label: "ファームウェアバージョン", placeholder: "例: 16.12.4" },
+    { key: "snmpCommunity", label: "SNMPコミュニティ", placeholder: "例: public" },
+    { key: "ntpServer", label: "NTPサーバー", placeholder: "例: 192.168.1.1" },
+    { key: "syslogServer", label: "Syslogサーバー", placeholder: "例: 192.168.1.5" },
+    { key: "adminUser", label: "管理者ユーザー", placeholder: "例: admin" }
+  ];
+
+  var STATUS_OPTIONS = [
+    { value: "enabled", label: "有効" },
+    { value: "disabled", label: "無効" }
+  ];
+  var MODE_OPTIONS = [
+    { value: "access", label: "Access" },
+    { value: "trunk", label: "Trunk" }
+  ];
+  var SPEED_OPTIONS = [
+    { value: "auto", label: "Auto" },
+    { value: "10half", label: "10M Half" },
+    { value: "10full", label: "10M Full" },
+    { value: "100half", label: "100M Half" },
+    { value: "100full", label: "100M Full" },
+    { value: "1000full", label: "1000M Full" },
+    { value: "10gfull", label: "10G Full" }
+  ];
+
+  function labelOf(options, value) {
+    for (var i = 0; i < options.length; i++) if (options[i].value === value) return options[i].label;
+    return value;
+  }
+
+  function generatePorts(count, existing) {
+    existing = existing || [];
+    var ports = [];
+    for (var i = 1; i <= count; i++) {
+      var prev = existing[i - 1];
+      ports.push(prev ? { id: prev.id, no: i, purpose: prev.purpose, connectedDevice: prev.connectedDevice,
+        status: prev.status, mode: prev.mode, vlan: prev.vlan, nativeVlan: prev.nativeVlan,
+        speed: prev.speed, poe: prev.poe, notes: prev.notes }
+        : { id: uid(), no: i, purpose: "", connectedDevice: "", status: "enabled", mode: "access",
+            vlan: "", nativeVlan: "", speed: "auto", poe: false, notes: "" });
+    }
+    return ports;
+  }
+
+  function defaultSwitch(index) {
+    return {
+      id: uid(), name: "スイッチ " + index, model: "", hostname: "", location: "",
+      managementIp: "", subnetMask: "", gateway: "", managementVlan: "",
+      firmwareVersion: "", snmpCommunity: "", ntpServer: "", syslogServer: "", adminUser: "",
+      notes: "", ports: generatePorts(24)
+    };
+  }
+
+  function defaultProject() {
+    return { projectName: "無題プロジェクト", switches: [defaultSwitch(1)] };
+  }
+
+  var state = loadFromStorage() || defaultProject();
+  var selectedSwitchId = state.switches.length ? state.switches[0].id : null;
+
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* noop */ }
+    renderPrintArea();
+  }
+  function loadFromStorage() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      var data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.switches)) return null;
+      return data;
+    } catch (e) { return null; }
+  }
+
+  function findSwitch(id) {
+    for (var i = 0; i < state.switches.length; i++) if (state.switches[i].id === id) return state.switches[i];
+    return null;
+  }
+
+  // ---------- switch list ----------
+  function renderSwitchList() {
+    var list = document.getElementById("switchList");
+    list.innerHTML = "";
+    state.switches.forEach(function (sw) {
+      var item = document.createElement("div");
+      item.className = "sw-item" + (sw.id === selectedSwitchId ? " active" : "");
+      item.addEventListener("click", function () {
+        selectedSwitchId = sw.id;
+        renderSwitchList();
+        renderEditor();
+      });
+
+      var name = document.createElement("div");
+      name.className = "sw-name";
+      name.textContent = sw.name || "(無題スイッチ)";
+      var meta = document.createElement("div");
+      meta.className = "sw-meta";
+      meta.textContent = (sw.model || "モデル未設定") + " ・ " + sw.ports.length + "ポート";
+
+      var actions = document.createElement("div");
+      actions.className = "sw-actions";
+      var dupBtn = document.createElement("button");
+      dupBtn.textContent = "📄 複製";
+      dupBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var copy = JSON.parse(JSON.stringify(sw));
+        copy.id = uid();
+        copy.name = sw.name + " のコピー";
+        copy.ports.forEach(function (p) { p.id = uid(); });
+        var idx = state.switches.indexOf(sw);
+        state.switches.splice(idx + 1, 0, copy);
+        selectedSwitchId = copy.id;
+        persist();
+        renderSwitchList();
+        renderEditor();
+      });
+      var delBtn = document.createElement("button");
+      delBtn.className = "danger";
+      delBtn.textContent = "🗑 削除";
+      delBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (!confirm((sw.name || "このスイッチ") + " を削除しますか？")) return;
+        state.switches = state.switches.filter(function (s) { return s.id !== sw.id; });
+        if (selectedSwitchId === sw.id) {
+          selectedSwitchId = state.switches.length ? state.switches[0].id : null;
+        }
+        persist();
+        renderSwitchList();
+        renderEditor();
+      });
+      actions.appendChild(dupBtn);
+      actions.appendChild(delBtn);
+
+      item.appendChild(name);
+      item.appendChild(meta);
+      item.appendChild(actions);
+      list.appendChild(item);
+    });
+  }
+
+  // ---------- editor ----------
+  function renderEditor() {
+    var area = document.getElementById("editorArea");
+    area.innerHTML = "";
+
+    var sw = selectedSwitchId ? findSwitch(selectedSwitchId) : null;
+    if (!sw) {
+      var hint = document.createElement("div");
+      hint.className = "empty-hint";
+      hint.textContent = "「+ スイッチ追加」からスイッチを作成してください";
+      area.appendChild(hint);
+      return;
+    }
+
+    area.appendChild(renderBasicCard(sw));
+    area.appendChild(renderPortsCard(sw));
+  }
+
+  function fieldBlock(labelText, inputEl, wide) {
+    var wrap = document.createElement("div");
+    wrap.className = "field" + (wide ? " wide" : "");
+    var label = document.createElement("label");
+    label.textContent = labelText;
+    wrap.appendChild(label);
+    wrap.appendChild(inputEl);
+    return wrap;
+  }
+
+  function renderBasicCard(sw) {
+    var card = document.createElement("div");
+    card.className = "card";
+    var h3 = document.createElement("h3");
+    h3.textContent = "基本情報";
+    card.appendChild(h3);
+
+    var grid = document.createElement("div");
+    grid.className = "basic-grid";
+
+    var nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.value = sw.name;
+    nameInput.placeholder = "例: コアスイッチ1台目";
+    nameInput.addEventListener("input", function () {
+      sw.name = nameInput.value;
+      persist();
+      renderSwitchList();
+    });
+    grid.appendChild(fieldBlock("表示名（管理用ラベル）", nameInput, true));
+
+    BASIC_FIELDS.forEach(function (f) {
+      var input = document.createElement("input");
+      input.type = "text";
+      input.value = sw[f.key] || "";
+      input.placeholder = f.placeholder;
+      input.addEventListener("input", function () {
+        sw[f.key] = input.value;
+        persist();
+        if (f.key === "model") renderSwitchList();
+      });
+      grid.appendChild(fieldBlock(f.label, input));
+    });
+
+    var notes = document.createElement("textarea");
+    notes.value = sw.notes || "";
+    notes.placeholder = "備考・特記事項";
+    notes.addEventListener("input", function () {
+      sw.notes = notes.value;
+      persist();
+    });
+    grid.appendChild(fieldBlock("備考", notes, true));
+
+    card.appendChild(grid);
+    return card;
+  }
+
+  function renderPortsCard(sw) {
+    var card = document.createElement("div");
+    card.className = "card";
+    var h3 = document.createElement("h3");
+    h3.textContent = "ポート設定";
+    card.appendChild(h3);
+
+    var toolbar = document.createElement("div");
+    toolbar.className = "port-toolbar";
+    var countLabel = document.createElement("label");
+    countLabel.textContent = "ポート数: " + sw.ports.length;
+    var changeBtn = document.createElement("button");
+    changeBtn.textContent = "ポート数を変更";
+    changeBtn.addEventListener("click", function () { openPortCountModal(sw); });
+    var addPortBtn = document.createElement("button");
+    addPortBtn.textContent = "+ 1ポート追加";
+    addPortBtn.addEventListener("click", function () {
+      var nextNo = sw.ports.length ? sw.ports[sw.ports.length - 1].no + 1 : 1;
+      sw.ports.push({ id: uid(), no: nextNo, purpose: "", connectedDevice: "", status: "enabled",
+        mode: "access", vlan: "", nativeVlan: "", speed: "auto", poe: false, notes: "" });
+      persist();
+      renderEditor();
+    });
+    toolbar.appendChild(countLabel);
+    toolbar.appendChild(changeBtn);
+    toolbar.appendChild(addPortBtn);
+    card.appendChild(toolbar);
+
+    card.appendChild(renderPortsTable(sw));
+    return card;
+  }
+
+  function renderPortsTable(sw) {
+    var wrap = document.createElement("div");
+    wrap.className = "port-table-wrap";
+    var table = document.createElement("table");
+    table.className = "port-table";
+
+    var thead = document.createElement("thead");
+    var headRow = document.createElement("tr");
+    ["No", "用途", "接続先機器", "状態", "モード", "VLAN", "ネイティブVLAN", "速度/デュプレックス", "PoE", "備考", ""]
+      .forEach(function (t) {
+        var th = document.createElement("th");
+        th.textContent = t;
+        headRow.appendChild(th);
+      });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    var tbody = document.createElement("tbody");
+    sw.ports.forEach(function (port) {
+      tbody.appendChild(renderPortRow(sw, port));
+    });
+    table.appendChild(tbody);
+
+    wrap.appendChild(table);
+    return wrap;
+  }
+
+  function textCell(port, key, widthHint) {
+    var td = document.createElement("td");
+    var input = document.createElement("input");
+    input.type = "text";
+    input.value = port[key] || "";
+    if (widthHint) input.style.minWidth = widthHint;
+    input.addEventListener("input", function () {
+      port[key] = input.value;
+      persist();
+    });
+    td.appendChild(input);
+    return td;
+  }
+
+  function selectCell(port, key, options, onChangeExtra) {
+    var td = document.createElement("td");
+    var select = document.createElement("select");
+    options.forEach(function (opt) {
+      var o = document.createElement("option");
+      o.value = opt.value;
+      o.textContent = opt.label;
+      if (port[key] === opt.value) o.selected = true;
+      select.appendChild(o);
+    });
+    select.addEventListener("change", function () {
+      port[key] = select.value;
+      persist();
+      if (onChangeExtra) onChangeExtra();
+    });
+    td.appendChild(select);
+    return td;
+  }
+
+  function renderPortRow(sw, port) {
+    var tr = document.createElement("tr");
+
+    var noTd = document.createElement("td");
+    noTd.className = "col-no";
+    noTd.textContent = port.no;
+    tr.appendChild(noTd);
+
+    tr.appendChild(textCell(port, "purpose", "110px"));
+    tr.appendChild(textCell(port, "connectedDevice", "110px"));
+    tr.appendChild(selectCell(port, "status", STATUS_OPTIONS));
+    tr.appendChild(selectCell(port, "mode", MODE_OPTIONS, function () {
+      nativeInput.disabled = (port.mode === "access");
+      vlanInput.placeholder = port.mode === "trunk" ? "許可VLAN 例: 10,20,30" : "VLAN ID 例: 10";
+    }));
+
+    var vlanTd = document.createElement("td");
+    var vlanInput = document.createElement("input");
+    vlanInput.type = "text";
+    vlanInput.value = port.vlan || "";
+    vlanInput.style.minWidth = "110px";
+    vlanInput.placeholder = port.mode === "trunk" ? "許可VLAN 例: 10,20,30" : "VLAN ID 例: 10";
+    vlanInput.addEventListener("input", function () { port.vlan = vlanInput.value; persist(); });
+    vlanTd.appendChild(vlanInput);
+    tr.appendChild(vlanTd);
+
+    var nativeTd = document.createElement("td");
+    var nativeInput = document.createElement("input");
+    nativeInput.type = "text";
+    nativeInput.value = port.nativeVlan || "";
+    nativeInput.style.minWidth = "90px";
+    nativeInput.disabled = (port.mode === "access");
+    nativeInput.addEventListener("input", function () { port.nativeVlan = nativeInput.value; persist(); });
+    nativeTd.appendChild(nativeInput);
+    tr.appendChild(nativeTd);
+
+    tr.appendChild(selectCell(port, "speed", SPEED_OPTIONS));
+
+    var poeTd = document.createElement("td");
+    poeTd.className = "col-poe";
+    var poeInput = document.createElement("input");
+    poeInput.type = "checkbox";
+    poeInput.checked = !!port.poe;
+    poeInput.addEventListener("change", function () { port.poe = poeInput.checked; persist(); });
+    poeTd.appendChild(poeInput);
+    tr.appendChild(poeTd);
+
+    tr.appendChild(textCell(port, "notes", "100px"));
+
+    var delTd = document.createElement("td");
+    delTd.className = "col-del";
+    var delBtn = document.createElement("button");
+    delBtn.className = "small danger";
+    delBtn.textContent = "削除";
+    delBtn.addEventListener("click", function () {
+      sw.ports = sw.ports.filter(function (p) { return p.id !== port.id; });
+      persist();
+      renderEditor();
+    });
+    delTd.appendChild(delBtn);
+    tr.appendChild(delTd);
+
+    return tr;
+  }
+
+  // ---------- port count modal ----------
+  var pcTargetSwitch = null;
+  function openPortCountModal(sw) {
+    pcTargetSwitch = sw;
+    document.getElementById("pcInput").value = sw.ports.length;
+    document.getElementById("portCountModal").classList.remove("hidden");
+    document.getElementById("pcInput").focus();
+  }
+  function closePortCountModal() {
+    document.getElementById("portCountModal").classList.add("hidden");
+    pcTargetSwitch = null;
+  }
+  document.getElementById("pcCancel").addEventListener("click", closePortCountModal);
+  document.getElementById("portCountModal").addEventListener("click", function (e) {
+    if (e.target.id === "portCountModal") closePortCountModal();
+  });
+  document.getElementById("pcApply").addEventListener("click", function () {
+    var count = parseInt(document.getElementById("pcInput").value, 10);
+    if (!count || count < 1) { alert("1以上の数値を指定してください"); return; }
+    var sw = pcTargetSwitch;
+    if (!sw) return;
+    if (count < sw.ports.length) {
+      if (!confirm("ポート数を " + sw.ports.length + " から " + count + " に減らします。範囲外のポート設定は削除されます。よろしいですか？")) return;
+    }
+    sw.ports = generatePorts(count, sw.ports);
+    persist();
+    renderEditor();
+    closePortCountModal();
+  });
+
+  // ---------- toolbar actions ----------
+  document.getElementById("projectName").value = state.projectName;
+  document.getElementById("projectName").addEventListener("input", function (e) {
+    state.projectName = e.target.value || "無題プロジェクト";
+    persist();
+  });
+
+  document.getElementById("btnAddSwitch").addEventListener("click", function () {
+    var sw = defaultSwitch(state.switches.length + 1);
+    state.switches.push(sw);
+    selectedSwitchId = sw.id;
+    persist();
+    renderSwitchList();
+    renderEditor();
+  });
+
+  document.getElementById("btnNewProject").addEventListener("click", function () {
+    if (confirm("現在の内容を破棄して新規作成しますか？")) {
+      state = defaultProject();
+      selectedSwitchId = state.switches[0].id;
+      document.getElementById("projectName").value = state.projectName;
+      persist();
+      renderSwitchList();
+      renderEditor();
+    }
+  });
+
+  document.getElementById("btnSaveJson").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = (state.projectName || "switch-parameter-sheet") + ".json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("btnLoadJson").addEventListener("click", function () {
+    document.getElementById("fileInput").click();
+  });
+  document.getElementById("fileInput").addEventListener("change", function (e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var data = JSON.parse(reader.result);
+        if (!data || !Array.isArray(data.switches)) throw new Error("invalid format");
+        state = data;
+        selectedSwitchId = state.switches.length ? state.switches[0].id : null;
+        document.getElementById("projectName").value = state.projectName || "無題プロジェクト";
+        persist();
+        renderSwitchList();
+        renderEditor();
+      } catch (err) {
+        alert("JSONファイルの読み込みに失敗しました。形式を確認してください。");
+      }
+      e.target.value = "";
+    };
+    reader.readAsText(file);
+  });
+
+  document.getElementById("btnPrint").addEventListener("click", function () {
+    renderPrintArea();
+    window.print();
+  });
+
+  document.getElementById("btnExportExcel").addEventListener("click", exportExcel);
+
+  // ---------- print view ----------
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderPrintArea() {
+    var area = document.getElementById("printArea");
+    var html = "";
+    state.switches.forEach(function (sw) {
+      html += '<div class="print-sheet">';
+      html += '<div class="print-title">' + escapeHtml(state.projectName) + ' - ' + escapeHtml(sw.name || "無題スイッチ") + '</div>';
+      html += '<div class="print-sub">ネットワークスイッチ パラメーターシート</div>';
+
+      html += '<table class="print-basic"><tr>' +
+        '<td class="k">モデル</td><td>' + escapeHtml(sw.model) + '</td>' +
+        '<td class="k">ホスト名</td><td>' + escapeHtml(sw.hostname) + '</td>' +
+        '<td class="k">設置場所</td><td>' + escapeHtml(sw.location) + '</td></tr><tr>' +
+        '<td class="k">管理IPアドレス</td><td>' + escapeHtml(sw.managementIp) + '</td>' +
+        '<td class="k">サブネットマスク</td><td>' + escapeHtml(sw.subnetMask) + '</td>' +
+        '<td class="k">デフォルトGW</td><td>' + escapeHtml(sw.gateway) + '</td></tr><tr>' +
+        '<td class="k">管理VLAN</td><td>' + escapeHtml(sw.managementVlan) + '</td>' +
+        '<td class="k">ファームウェア</td><td>' + escapeHtml(sw.firmwareVersion) + '</td>' +
+        '<td class="k">管理者ユーザー</td><td>' + escapeHtml(sw.adminUser) + '</td></tr><tr>' +
+        '<td class="k">SNMPコミュニティ</td><td>' + escapeHtml(sw.snmpCommunity) + '</td>' +
+        '<td class="k">NTPサーバー</td><td>' + escapeHtml(sw.ntpServer) + '</td>' +
+        '<td class="k">Syslogサーバー</td><td>' + escapeHtml(sw.syslogServer) + '</td></tr>' +
+        '</table>';
+
+      html += '<table class="print-ports"><thead><tr>' +
+        '<th class="center">No</th><th>用途</th><th>接続先機器</th><th class="center">状態</th>' +
+        '<th class="center">モード</th><th>VLAN</th><th class="center">ネイティブVLAN</th>' +
+        '<th class="center">速度/デュプレックス</th><th class="center">PoE</th><th>備考</th>' +
+        '</tr></thead><tbody>';
+      sw.ports.forEach(function (p) {
+        html += '<tr>' +
+          '<td class="center">' + p.no + '</td>' +
+          '<td>' + escapeHtml(p.purpose) + '</td>' +
+          '<td>' + escapeHtml(p.connectedDevice) + '</td>' +
+          '<td class="center">' + escapeHtml(labelOf(STATUS_OPTIONS, p.status)) + '</td>' +
+          '<td class="center">' + escapeHtml(labelOf(MODE_OPTIONS, p.mode)) + '</td>' +
+          '<td>' + escapeHtml(p.vlan) + '</td>' +
+          '<td class="center">' + (p.mode === "trunk" ? escapeHtml(p.nativeVlan) : "-") + '</td>' +
+          '<td class="center">' + escapeHtml(labelOf(SPEED_OPTIONS, p.speed)) + '</td>' +
+          '<td class="center">' + (p.poe ? "○" : "-") + '</td>' +
+          '<td>' + escapeHtml(p.notes) + '</td>' +
+          '</tr>';
+      });
+      html += '</tbody></table>';
+
+      if (sw.notes) {
+        html += '<div class="print-notes"><strong>備考:</strong> ' + escapeHtml(sw.notes) + '</div>';
+      }
+      html += '</div>';
+    });
+    area.innerHTML = html;
+  }
+
+  // ---------- Excel export (SpreadsheetML) ----------
+  function xmlEscape(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  }
+  function cellStr(value, styleId) {
+    return '<Cell' + (styleId ? ' ss:StyleID="' + styleId + '"' : '') + '><Data ss:Type="String">' + xmlEscape(value) + '</Data></Cell>';
+  }
+  function cellNum(value, styleId) {
+    return '<Cell' + (styleId ? ' ss:StyleID="' + styleId + '"' : '') + '><Data ss:Type="Number">' + Number(value || 0) + '</Data></Cell>';
+  }
+
+  var usedSheetNames = {};
+  function sheetNameSafe(name) {
+    var safe = String(name).replace(/[:\\\/\?\*\[\]]/g, "_").substring(0, 31);
+    if (!safe) safe = "Sheet";
+    var base = safe, i = 1;
+    while (usedSheetNames[safe]) {
+      var suffix = "_" + i;
+      safe = base.substring(0, 31 - suffix.length) + suffix;
+      i++;
+    }
+    usedSheetNames[safe] = true;
+    return safe;
+  }
+
+  function exportExcel() {
+    if (state.switches.length === 0) { alert("スイッチがありません"); return; }
+    usedSheetNames = {};
+
+    var borderXml = '<Borders>' +
+      '<Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/>' +
+      '<Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/>' +
+      '<Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1"/>' +
+      '<Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1"/>' +
+      '</Borders>';
+
+    var styles =
+      '<Style ss:ID="Title"><Font ss:Bold="1" ss:Size="14"/></Style>' +
+      '<Style ss:ID="ColHead"><Font ss:Bold="1" ss:Color="#FFFFFF"/>' +
+        '<Interior ss:Color="#374151" ss:Pattern="Solid"/>' +
+        '<Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="KeyCell"><Font ss:Bold="1"/><Interior ss:Color="#EEEEEE" ss:Pattern="Solid"/>' +
+        '<Alignment ss:Vertical="Center"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="Cell"><Alignment ss:Vertical="Center" ss:WrapText="1"/>' + borderXml + '</Style>' +
+      '<Style ss:ID="CellCenter"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/>' + borderXml + '</Style>';
+
+    // overview sheet
+    var overviewRows = "";
+    state.switches.forEach(function (sw) {
+      overviewRows += "<Row>" +
+        cellStr(sw.name, "Cell") + cellStr(sw.model, "Cell") + cellStr(sw.hostname, "Cell") +
+        cellStr(sw.location, "Cell") + cellStr(sw.managementIp, "CellCenter") +
+        cellStr(sw.subnetMask, "CellCenter") + cellStr(sw.gateway, "CellCenter") +
+        cellStr(sw.managementVlan, "CellCenter") + cellStr(sw.firmwareVersion, "Cell") +
+        cellNum(sw.ports.length, "CellCenter") +
+        "</Row>";
+    });
+    var overviewSheet =
+      '<Worksheet ss:Name="' + sheetNameSafe("一覧") + '">' +
+        '<Table>' +
+          '<Column ss:Width="120"/><Column ss:Width="150"/><Column ss:Width="100"/><Column ss:Width="140"/>' +
+          '<Column ss:Width="100"/><Column ss:Width="100"/><Column ss:Width="100"/><Column ss:Width="80"/>' +
+          '<Column ss:Width="110"/><Column ss:Width="70"/>' +
+          '<Row ss:Height="18">' +
+            cellStr("表示名", "ColHead") + cellStr("モデル", "ColHead") + cellStr("ホスト名", "ColHead") +
+            cellStr("設置場所", "ColHead") + cellStr("管理IP", "ColHead") + cellStr("サブネットマスク", "ColHead") +
+            cellStr("デフォルトGW", "ColHead") + cellStr("管理VLAN", "ColHead") +
+            cellStr("ファームウェア", "ColHead") + cellStr("ポート数", "ColHead") +
+          '</Row>' +
+          overviewRows +
+        '</Table>' +
+      '</Worksheet>';
+
+    // per-switch sheets
+    var switchSheets = state.switches.map(function (sw) {
+      var basicRows =
+        "<Row>" + cellStr("モデル", "KeyCell") + cellStr(sw.model, "Cell") +
+          cellStr("ホスト名", "KeyCell") + cellStr(sw.hostname, "Cell") + "</Row>" +
+        "<Row>" + cellStr("設置場所", "KeyCell") + cellStr(sw.location, "Cell") +
+          cellStr("管理者ユーザー", "KeyCell") + cellStr(sw.adminUser, "Cell") + "</Row>" +
+        "<Row>" + cellStr("管理IPアドレス", "KeyCell") + cellStr(sw.managementIp, "Cell") +
+          cellStr("サブネットマスク", "KeyCell") + cellStr(sw.subnetMask, "Cell") + "</Row>" +
+        "<Row>" + cellStr("デフォルトゲートウェイ", "KeyCell") + cellStr(sw.gateway, "Cell") +
+          cellStr("管理VLAN", "KeyCell") + cellStr(sw.managementVlan, "Cell") + "</Row>" +
+        "<Row>" + cellStr("ファームウェアバージョン", "KeyCell") + cellStr(sw.firmwareVersion, "Cell") +
+          cellStr("SNMPコミュニティ", "KeyCell") + cellStr(sw.snmpCommunity, "Cell") + "</Row>" +
+        "<Row>" + cellStr("NTPサーバー", "KeyCell") + cellStr(sw.ntpServer, "Cell") +
+          cellStr("Syslogサーバー", "KeyCell") + cellStr(sw.syslogServer, "Cell") + "</Row>" +
+        "<Row>" + cellStr("備考", "KeyCell") + '<Cell ss:MergeAcross="2" ss:StyleID="Cell"><Data ss:Type="String">' +
+          xmlEscape(sw.notes) + '</Data></Cell></Row>';
+
+      var spacerRow = "<Row ss:Height=\"10\"></Row>";
+
+      var portHeaderRow = '<Row ss:Height="18">' +
+        cellStr("No", "ColHead") + cellStr("用途", "ColHead") + cellStr("接続先機器", "ColHead") +
+        cellStr("状態", "ColHead") + cellStr("モード", "ColHead") + cellStr("VLAN", "ColHead") +
+        cellStr("ネイティブVLAN", "ColHead") + cellStr("速度/デュプレックス", "ColHead") +
+        cellStr("PoE", "ColHead") + cellStr("備考", "ColHead") +
+        '</Row>';
+
+      var portRows = sw.ports.map(function (p) {
+        return "<Row>" +
+          cellNum(p.no, "CellCenter") + cellStr(p.purpose, "Cell") + cellStr(p.connectedDevice, "Cell") +
+          cellStr(labelOf(STATUS_OPTIONS, p.status), "CellCenter") +
+          cellStr(labelOf(MODE_OPTIONS, p.mode), "CellCenter") + cellStr(p.vlan, "CellCenter") +
+          cellStr(p.mode === "trunk" ? p.nativeVlan : "-", "CellCenter") +
+          cellStr(labelOf(SPEED_OPTIONS, p.speed), "CellCenter") +
+          cellStr(p.poe ? "○" : "-", "CellCenter") + cellStr(p.notes, "Cell") +
+          "</Row>";
+      }).join("");
+
+      return '<Worksheet ss:Name="' + sheetNameSafe(sw.name || "スイッチ") + '">' +
+        '<Table>' +
+          '<Column ss:Width="45"/><Column ss:Width="140"/><Column ss:Width="140"/>' +
+          '<Column ss:Width="60"/><Column ss:Width="70"/><Column ss:Width="100"/>' +
+          '<Column ss:Width="90"/><Column ss:Width="110"/><Column ss:Width="50"/><Column ss:Width="140"/>' +
+          '<Row ss:Height="22"><Cell ss:StyleID="Title" ss:MergeAcross="9"><Data ss:Type="String">' +
+            xmlEscape((sw.name || "スイッチ") + " パラメーターシート") + '</Data></Cell></Row>' +
+          basicRows +
+          spacerRow +
+          portHeaderRow +
+          portRows +
+        '</Table>' +
+      '</Worksheet>';
+    }).join("");
+
+    var xml = '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n' +
+      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ' +
+      'xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+      'xmlns:x="urn:schemas-microsoft-com:office:excel" ' +
+      'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" ' +
+      'xmlns:html="http://www.w3.org/TR/REC-html40">' +
+      '<Styles>' + styles + '</Styles>' +
+      overviewSheet + switchSheets +
+      '</Workbook>';
+
+    var blob = new Blob([xml], { type: "application/vnd.ms-excel" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = (state.projectName || "switch-parameter-sheet") + ".xls";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // ---------- init ----------
+  function renderAll() {
+    renderSwitchList();
+    renderEditor();
+    renderPrintArea();
+  }
+  renderAll();
+})();
+</script>
+</body>
+</html>
