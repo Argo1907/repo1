@@ -221,7 +221,7 @@
     { key: "firmwareVersion", label: "ファームウェアバージョン", placeholder: "例: 16.12.4" },
     { key: "snmpCommunity", label: "SNMPコミュニティ", placeholder: "例: public" },
     { key: "ntpServer", label: "NTPサーバー", placeholder: "例: 192.168.1.1" },
-    { key: "syslogServer", label: "Syslogサーバー", placeholder: "例: 192.168.1.5" },
+    { key: "timezone", label: "タイムゾーン", placeholder: "例: JST (UTC+9)" },
     { key: "adminUser", label: "管理者ユーザー", placeholder: "例: admin" }
   ];
 
@@ -277,7 +277,7 @@
     return {
       id: uid(), name: "スイッチ " + index, model: "", serialNumber: "", hostname: "", location: "",
       managementIp: "", subnetMask: "", gateway: "", managementVlan: "",
-      firmwareVersion: "", snmpCommunity: "", ntpServer: "", syslogServer: "", adminUser: "",
+      firmwareVersion: "", snmpCommunity: "", ntpServer: "", timezone: "", adminUser: "",
       notes: "", ports: generatePorts(24), portChannels: []
     };
   }
@@ -854,7 +854,7 @@
         '<td class="k">管理者ユーザー</td><td>' + escapeHtml(sw.adminUser) + '</td>' +
         '<td class="k">SNMPコミュニティ</td><td>' + escapeHtml(sw.snmpCommunity) + '</td>' +
         '<td class="k">NTPサーバー</td><td>' + escapeHtml(sw.ntpServer) + '</td></tr><tr>' +
-        '<td class="k">Syslogサーバー</td><td>' + escapeHtml(sw.syslogServer) + '</td>' +
+        '<td class="k">タイムゾーン</td><td>' + escapeHtml(sw.timezone) + '</td>' +
         '<td class="k"></td><td></td><td class="k"></td><td></td></tr>' +
         '</table>';
 
@@ -1002,7 +1002,7 @@
           cellStr("管理者ユーザー", "KeyCell") + cellStr(sw.adminUser, "Cell") + "</Row>" +
         "<Row>" + cellStr("SNMPコミュニティ", "KeyCell") + cellStr(sw.snmpCommunity, "Cell") +
           cellStr("NTPサーバー", "KeyCell") + cellStr(sw.ntpServer, "Cell") + "</Row>" +
-        "<Row>" + cellStr("Syslogサーバー", "KeyCell") + cellStr(sw.syslogServer, "Cell") +
+        "<Row>" + cellStr("タイムゾーン", "KeyCell") + cellStr(sw.timezone, "Cell") +
           cellStr("", "KeyCell") + cellStr("", "Cell") + "</Row>" +
         "<Row>" + cellStr("備考", "KeyCell") + '<Cell ss:MergeAcross="2" ss:StyleID="Cell"><Data ss:Type="String">' +
           xmlEscape(sw.notes) + '</Data></Cell></Row>';
