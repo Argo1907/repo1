@@ -211,6 +211,7 @@
 
   var BASIC_FIELDS = [
     { key: "model", label: "モデル", placeholder: "例: Cisco Catalyst 9200-24P" },
+    { key: "serialNumber", label: "シリアル番号", placeholder: "例: FCW1234A0BC" },
     { key: "hostname", label: "ホスト名", placeholder: "例: sw-core01" },
     { key: "location", label: "設置場所", placeholder: "例: 東京DC 3F ラックA-12" },
     { key: "managementIp", label: "管理IPアドレス", placeholder: "例: 192.168.1.10" },
@@ -263,7 +264,7 @@
 
   function defaultSwitch(index) {
     return {
-      id: uid(), name: "スイッチ " + index, model: "", hostname: "", location: "",
+      id: uid(), name: "スイッチ " + index, model: "", serialNumber: "", hostname: "", location: "",
       managementIp: "", subnetMask: "", gateway: "", managementVlan: "",
       firmwareVersion: "", snmpCommunity: "", ntpServer: "", syslogServer: "", adminUser: "",
       notes: "", ports: generatePorts(24)
@@ -706,17 +707,19 @@
 
       html += '<table class="print-basic"><tr>' +
         '<td class="k">モデル</td><td>' + escapeHtml(sw.model) + '</td>' +
-        '<td class="k">ホスト名</td><td>' + escapeHtml(sw.hostname) + '</td>' +
-        '<td class="k">設置場所</td><td>' + escapeHtml(sw.location) + '</td></tr><tr>' +
+        '<td class="k">シリアル番号</td><td>' + escapeHtml(sw.serialNumber) + '</td>' +
+        '<td class="k">ホスト名</td><td>' + escapeHtml(sw.hostname) + '</td></tr><tr>' +
+        '<td class="k">設置場所</td><td>' + escapeHtml(sw.location) + '</td>' +
         '<td class="k">管理IPアドレス</td><td>' + escapeHtml(sw.managementIp) + '</td>' +
-        '<td class="k">サブネットマスク</td><td>' + escapeHtml(sw.subnetMask) + '</td>' +
-        '<td class="k">デフォルトGW</td><td>' + escapeHtml(sw.gateway) + '</td></tr><tr>' +
+        '<td class="k">サブネットマスク</td><td>' + escapeHtml(sw.subnetMask) + '</td></tr><tr>' +
+        '<td class="k">デフォルトGW</td><td>' + escapeHtml(sw.gateway) + '</td>' +
         '<td class="k">管理VLAN</td><td>' + escapeHtml(sw.managementVlan) + '</td>' +
-        '<td class="k">ファームウェア</td><td>' + escapeHtml(sw.firmwareVersion) + '</td>' +
-        '<td class="k">管理者ユーザー</td><td>' + escapeHtml(sw.adminUser) + '</td></tr><tr>' +
+        '<td class="k">ファームウェア</td><td>' + escapeHtml(sw.firmwareVersion) + '</td></tr><tr>' +
+        '<td class="k">管理者ユーザー</td><td>' + escapeHtml(sw.adminUser) + '</td>' +
         '<td class="k">SNMPコミュニティ</td><td>' + escapeHtml(sw.snmpCommunity) + '</td>' +
-        '<td class="k">NTPサーバー</td><td>' + escapeHtml(sw.ntpServer) + '</td>' +
-        '<td class="k">Syslogサーバー</td><td>' + escapeHtml(sw.syslogServer) + '</td></tr>' +
+        '<td class="k">NTPサーバー</td><td>' + escapeHtml(sw.ntpServer) + '</td></tr><tr>' +
+        '<td class="k">Syslogサーバー</td><td>' + escapeHtml(sw.syslogServer) + '</td>' +
+        '<td class="k"></td><td></td><td class="k"></td><td></td></tr>' +
         '</table>';
 
       html += '<table class="print-ports"><thead><tr>' +
@@ -827,17 +830,19 @@
     var switchSheets = state.switches.map(function (sw) {
       var basicRows =
         "<Row>" + cellStr("モデル", "KeyCell") + cellStr(sw.model, "Cell") +
-          cellStr("ホスト名", "KeyCell") + cellStr(sw.hostname, "Cell") + "</Row>" +
-        "<Row>" + cellStr("設置場所", "KeyCell") + cellStr(sw.location, "Cell") +
-          cellStr("管理者ユーザー", "KeyCell") + cellStr(sw.adminUser, "Cell") + "</Row>" +
+          cellStr("シリアル番号", "KeyCell") + cellStr(sw.serialNumber, "Cell") + "</Row>" +
+        "<Row>" + cellStr("ホスト名", "KeyCell") + cellStr(sw.hostname, "Cell") +
+          cellStr("設置場所", "KeyCell") + cellStr(sw.location, "Cell") + "</Row>" +
         "<Row>" + cellStr("管理IPアドレス", "KeyCell") + cellStr(sw.managementIp, "Cell") +
           cellStr("サブネットマスク", "KeyCell") + cellStr(sw.subnetMask, "Cell") + "</Row>" +
         "<Row>" + cellStr("デフォルトゲートウェイ", "KeyCell") + cellStr(sw.gateway, "Cell") +
           cellStr("管理VLAN", "KeyCell") + cellStr(sw.managementVlan, "Cell") + "</Row>" +
         "<Row>" + cellStr("ファームウェアバージョン", "KeyCell") + cellStr(sw.firmwareVersion, "Cell") +
-          cellStr("SNMPコミュニティ", "KeyCell") + cellStr(sw.snmpCommunity, "Cell") + "</Row>" +
-        "<Row>" + cellStr("NTPサーバー", "KeyCell") + cellStr(sw.ntpServer, "Cell") +
-          cellStr("Syslogサーバー", "KeyCell") + cellStr(sw.syslogServer, "Cell") + "</Row>" +
+          cellStr("管理者ユーザー", "KeyCell") + cellStr(sw.adminUser, "Cell") + "</Row>" +
+        "<Row>" + cellStr("SNMPコミュニティ", "KeyCell") + cellStr(sw.snmpCommunity, "Cell") +
+          cellStr("NTPサーバー", "KeyCell") + cellStr(sw.ntpServer, "Cell") + "</Row>" +
+        "<Row>" + cellStr("Syslogサーバー", "KeyCell") + cellStr(sw.syslogServer, "Cell") +
+          cellStr("", "KeyCell") + cellStr("", "Cell") + "</Row>" +
         "<Row>" + cellStr("備考", "KeyCell") + '<Cell ss:MergeAcross="2" ss:StyleID="Cell"><Data ss:Type="String">' +
           xmlEscape(sw.notes) + '</Data></Cell></Row>';
 
