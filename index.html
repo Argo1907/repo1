@@ -158,7 +158,7 @@
   }
   .modal h3 { margin: 0 0 14px; font-size: 15px; }
   .modal label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
-  .modal input[type=text], .modal input[type=number] {
+  .modal input[type=text], .modal input[type=number], .modal select {
     width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
   }
   .modal input[type=color] { width: 100%; height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; }
@@ -204,6 +204,11 @@
     <input type="text" id="tplCategory" placeholder="例: サーバー / ネットワーク / 電源">
     <label>消費電力 (kVA)</label>
     <input type="number" id="tplPower" min="0" step="0.01" value="0">
+    <label>電圧</label>
+    <select id="tplVoltage">
+      <option value="100V">100V</option>
+      <option value="200V">200V</option>
+    </select>
     <label>重量 (kg)</label>
     <input type="number" id="tplWeight" min="0" step="0.1" value="0">
     <label>色</label>
@@ -229,14 +234,14 @@
 
   function defaultLibrary() {
     return [
-      { id: uid(), model: "サーバー (1U)", hostname: "", uHeight: 1, color: "#60a5fa", category: "サーバー", power: 0.15, weight: 12 },
-      { id: uid(), model: "サーバー (2U)", hostname: "", uHeight: 2, color: "#3b82f6", category: "サーバー", power: 0.28, weight: 22 },
-      { id: uid(), model: "L2スイッチ", hostname: "", uHeight: 1, color: "#34d399", category: "ネットワーク", power: 0.04, weight: 4 },
-      { id: uid(), model: "ファイアウォール", hostname: "", uHeight: 1, color: "#10b981", category: "ネットワーク", power: 0.06, weight: 5 },
-      { id: uid(), model: "UPS", hostname: "", uHeight: 2, color: "#f59e0b", category: "電源", power: 0.05, weight: 25 },
-      { id: uid(), model: "PDU", hostname: "", uHeight: 1, color: "#fbbf24", category: "電源", power: 0.01, weight: 3 },
-      { id: uid(), model: "パッチパネル", hostname: "", uHeight: 1, color: "#a78bfa", category: "配線", power: 0, weight: 2 },
-      { id: uid(), model: "ブランクパネル", hostname: "", uHeight: 1, color: "#d1d5db", category: "その他", power: 0, weight: 1 }
+      { id: uid(), model: "サーバー (1U)", hostname: "", uHeight: 1, color: "#60a5fa", category: "サーバー", power: 0.15, voltage: "100V", weight: 12 },
+      { id: uid(), model: "サーバー (2U)", hostname: "", uHeight: 2, color: "#3b82f6", category: "サーバー", power: 0.28, voltage: "100V", weight: 22 },
+      { id: uid(), model: "L2スイッチ", hostname: "", uHeight: 1, color: "#34d399", category: "ネットワーク", power: 0.04, voltage: "100V", weight: 4 },
+      { id: uid(), model: "ファイアウォール", hostname: "", uHeight: 1, color: "#10b981", category: "ネットワーク", power: 0.06, voltage: "100V", weight: 5 },
+      { id: uid(), model: "UPS", hostname: "", uHeight: 2, color: "#f59e0b", category: "電源", power: 0.05, voltage: "200V", weight: 25 },
+      { id: uid(), model: "PDU", hostname: "", uHeight: 1, color: "#fbbf24", category: "電源", power: 0.01, voltage: "200V", weight: 3 },
+      { id: uid(), model: "パッチパネル", hostname: "", uHeight: 1, color: "#a78bfa", category: "配線", power: 0, voltage: "100V", weight: 2 },
+      { id: uid(), model: "ブランクパネル", hostname: "", uHeight: 1, color: "#d1d5db", category: "その他", power: 0, voltage: "100V", weight: 1 }
     ];
   }
 
@@ -339,7 +344,7 @@
       var meta = document.createElement("div");
       meta.className = "lib-meta";
       meta.textContent = tpl.uHeight + "U" + (tpl.category ? " ・ " + tpl.category : "") +
-        " ・ " + (tpl.power || 0) + "kVA ・ " + (tpl.weight || 0) + "kg";
+        " ・ " + (tpl.power || 0) + "kVA ・ " + (tpl.voltage || "100V") + " ・ " + (tpl.weight || 0) + "kg";
       info.appendChild(name);
       info.appendChild(meta);
 
@@ -562,7 +567,7 @@
     el.style.color = contrastColor(dev.color);
     el.textContent = dev.label;
     el.draggable = true;
-    el.title = dev.label + " (" + dev.uHeight + "U ・ " + (dev.power || 0) + "kVA ・ " + (dev.weight || 0) + "kg) - ダブルクリックで名称変更";
+    el.title = dev.label + " (" + dev.uHeight + "U ・ " + (dev.power || 0) + "kVA ・ " + (dev.voltage || "100V") + " ・ " + (dev.weight || 0) + "kg) - ダブルクリックで名称変更";
 
     el.addEventListener("click", function (e) {
       e.stopPropagation();
@@ -665,6 +670,7 @@
             color: tpl.color,
             category: tpl.category || "",
             power: tpl.power || 0,
+            voltage: tpl.voltage || "100V",
             weight: tpl.weight || 0,
             startU: clampedStart
           });
@@ -699,6 +705,7 @@
     document.getElementById("tplHeight").value = tpl ? tpl.uHeight : 1;
     document.getElementById("tplCategory").value = tpl ? (tpl.category || "") : "";
     document.getElementById("tplPower").value = tpl ? (tpl.power || 0) : 0;
+    document.getElementById("tplVoltage").value = tpl ? (tpl.voltage || "100V") : "100V";
     document.getElementById("tplWeight").value = tpl ? (tpl.weight || 0) : 0;
     document.getElementById("tplColor").value = tpl ? tpl.color : "#60a5fa";
     document.getElementById("templateModal").classList.remove("hidden");
@@ -720,6 +727,7 @@
     var height = parseInt(document.getElementById("tplHeight").value, 10);
     var category = document.getElementById("tplCategory").value.trim();
     var power = parseFloat(document.getElementById("tplPower").value) || 0;
+    var voltage = document.getElementById("tplVoltage").value;
     var weight = parseFloat(document.getElementById("tplWeight").value) || 0;
     var color = document.getElementById("tplColor").value;
     if (!model) { alert("モデルを入力してください"); return; }
@@ -731,12 +739,12 @@
       var tpl = state.library.find(function (t) { return t.id === editingTemplateId; });
       if (tpl) {
         tpl.model = model; tpl.hostname = hostname; tpl.uHeight = height; tpl.category = category;
-        tpl.power = power; tpl.weight = weight; tpl.color = color;
+        tpl.power = power; tpl.voltage = voltage; tpl.weight = weight; tpl.color = color;
       }
     } else {
       state.library.push({
         id: uid(), model: model, hostname: hostname, uHeight: height,
-        category: category, power: power, weight: weight, color: color
+        category: category, power: power, voltage: voltage, weight: weight, color: color
       });
     }
     persist();
@@ -910,7 +918,7 @@
   }
 
   function rackDeviceRows(rack) {
-    // ラック上部(U番号が大きい)から下部へ向かって並べる
+    // ラック上部(U番号が大きい)から下部へ向かって並べる。空きは1U毎に個別の行として出力する。
     var rows = [];
     var sorted = rack.devices.slice().sort(function (a, b) {
       return (b.startU + b.uHeight) - (a.startU + a.uHeight);
@@ -918,19 +926,19 @@
     var cursor = rack.uHeight;
     sorted.forEach(function (d) {
       var topEndU = d.startU + d.uHeight - 1;
-      if (topEndU < cursor) {
-        rows.push({ empty: true, range: rangeLabel(topEndU + 1, cursor), height: cursor - topEndU });
+      for (var u = cursor; u > topEndU; u--) {
+        rows.push({ empty: true, range: String(u), height: 1 });
       }
       rows.push({
         empty: false, range: rangeLabel(d.startU, topEndU), height: d.uHeight,
         label: d.label, model: d.model || "", hostname: d.hostname || "",
         category: d.category || "", color: d.color,
-        power: d.power || 0, weight: d.weight || 0
+        power: d.power || 0, weight: d.weight || 0, voltage: d.voltage || ""
       });
       cursor = d.startU - 1;
     });
-    if (cursor >= 1) {
-      rows.push({ empty: true, range: rangeLabel(1, cursor), height: cursor });
+    for (var u2 = cursor; u2 >= 1; u2--) {
+      rows.push({ empty: true, range: String(u2), height: 1 });
     }
     return rows;
   }
@@ -1047,6 +1055,7 @@
           cellNum(r.height, centerStyle) +
           cellStr(r.category, leftStyle) +
           cellNum(r.power, centerStyle) +
+          cellStr(r.voltage, centerStyle) +
           cellNum(r.weight, centerStyle) +
           "</Row>";
       });
@@ -1055,12 +1064,12 @@
       '<Worksheet ss:Name="' + sheetNameSafe("一覧") + '">' +
         '<Table>' +
           '<Column ss:Width="110"/><Column ss:Width="60"/><Column ss:Width="140"/><Column ss:Width="150"/><Column ss:Width="100"/>' +
-          '<Column ss:Width="60"/><Column ss:Width="110"/><Column ss:Width="70"/><Column ss:Width="70"/>' +
+          '<Column ss:Width="60"/><Column ss:Width="110"/><Column ss:Width="70"/><Column ss:Width="60"/><Column ss:Width="70"/>' +
           '<Row ss:Height="18">' +
             cellStr("ラック名", "ColHead") + cellStr("U範囲", "ColHead") + cellStr("表示名", "ColHead") +
             cellStr("モデル", "ColHead") + cellStr("ホスト名", "ColHead") +
             cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
-            cellStr("消費電力(kVA)", "ColHead") + cellStr("重量(kg)", "ColHead") +
+            cellStr("消費電力(kVA)", "ColHead") + cellStr("電圧", "ColHead") + cellStr("重量(kg)", "ColHead") +
           '</Row>' +
           overviewRows +
         '</Table>' +
@@ -1074,14 +1083,14 @@
           return "<Row>" + cellStr(r.range, "CellCenter") + cellStr("(空き)", "EmptyL") +
             cellStr("-", "Empty") + cellStr("-", "Empty") +
             cellNum(r.height, "CellCenter") + cellStr("-", "Empty") +
-            cellStr("-", "Empty") + cellStr("-", "Empty") + "</Row>";
+            cellStr("-", "Empty") + cellStr("-", "Empty") + cellStr("-", "Empty") + "</Row>";
         }
         var centerStyle = styleForColor(r.color);
         var leftStyle = colorStyles[r.color].left;
         return "<Row>" + cellStr(r.range, centerStyle) + cellStr(r.label, leftStyle) +
           cellStr(r.model, leftStyle) + cellStr(r.hostname, leftStyle) +
           cellNum(r.height, centerStyle) + cellStr(r.category, leftStyle) +
-          cellNum(r.power, centerStyle) + cellNum(r.weight, centerStyle) + "</Row>";
+          cellNum(r.power, centerStyle) + cellStr(r.voltage, centerStyle) + cellNum(r.weight, centerStyle) + "</Row>";
       }).join("");
 
       var totalPower = deviceRows.reduce(function (s, r) { return s + (r.empty ? 0 : r.power); }, 0);
@@ -1090,7 +1099,7 @@
         "<Data ss:Type=\"String\">合計</Data></Cell>" +
         cellStr("", "ColHead") +
         cellStr("", "ColHead") +
-        cellNum(totalPower, "ColHead") + cellNum(totalWeight, "ColHead") + "</Row>";
+        cellNum(totalPower, "ColHead") + cellStr("", "ColHead") + cellNum(totalWeight, "ColHead") + "</Row>";
 
       var diagramHeaderRow = '<Row ss:Height="16"><Cell ss:StyleID="DiagHeader"><Data ss:Type="String">ラック図（U1 = 最下段）</Data></Cell></Row>';
       var diagramRows = buildDiagramRows(rack);
@@ -1099,14 +1108,14 @@
             cellStr("U", "ColHead") + cellStr("表示名", "ColHead") +
             cellStr("モデル", "ColHead") + cellStr("ホスト名", "ColHead") +
             cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
-            cellStr("消費電力(kVA)", "ColHead") + cellStr("重量(kg)", "ColHead") +
+            cellStr("消費電力(kVA)", "ColHead") + cellStr("電圧", "ColHead") + cellStr("重量(kg)", "ColHead") +
           '</Row>';
 
       return '<Worksheet ss:Name="' + sheetNameSafe(rack.name) + '">' +
         '<Table>' +
           '<Column ss:Width="50"/><Column ss:Width="140"/><Column ss:Width="150"/><Column ss:Width="100"/>' +
-          '<Column ss:Width="60"/><Column ss:Width="110"/><Column ss:Width="90"/><Column ss:Width="80"/>' +
-          '<Row ss:Height="22"><Cell ss:StyleID="Title" ss:MergeAcross="7"><Data ss:Type="String">' +
+          '<Column ss:Width="60"/><Column ss:Width="110"/><Column ss:Width="90"/><Column ss:Width="60"/><Column ss:Width="80"/>' +
+          '<Row ss:Height="22"><Cell ss:StyleID="Title" ss:MergeAcross="8"><Data ss:Type="String">' +
             xmlEscape(rack.name + " (19インチ / " + rack.uHeight + "U)") + '</Data></Cell></Row>' +
           diagramHeaderRow +
           diagramRows +
