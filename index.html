@@ -1059,6 +1059,7 @@
       rackDeviceRows(rack).filter(function (r) { return !r.empty; }).forEach(function (r) {
         var centerStyle = styleForColor(r.color);
         var leftStyle = colorStyles[r.color].left;
+        var is100V = (r.voltage || "100V") === "100V";
         overviewRows += "<Row>" +
           cellStr(rack.name, leftStyle) +
           cellStr(r.range, centerStyle) +
@@ -1067,8 +1068,8 @@
           cellStr(r.hostname, leftStyle) +
           cellNum(r.height, centerStyle) +
           cellStr(r.category, leftStyle) +
-          cellNum(r.power, centerStyle) +
-          cellStr(r.voltage, centerStyle) +
+          (is100V ? cellNum(r.power, centerStyle) : cellStr("-", centerStyle)) +
+          (is100V ? cellStr("-", centerStyle) : cellNum(r.power, centerStyle)) +
           cellNum(r.weight, centerStyle) +
           "</Row>";
       });
@@ -1077,12 +1078,12 @@
       '<Worksheet ss:Name="' + sheetNameSafe("一覧") + '">' +
         '<Table>' +
           '<Column ss:Width="110"/><Column ss:Width="60"/><Column ss:Width="140"/><Column ss:Width="150"/><Column ss:Width="100"/>' +
-          '<Column ss:Width="60"/><Column ss:Width="110"/><Column ss:Width="70"/><Column ss:Width="60"/><Column ss:Width="70"/>' +
+          '<Column ss:Width="60"/><Column ss:Width="110"/><Column ss:Width="75"/><Column ss:Width="75"/><Column ss:Width="70"/>' +
           '<Row ss:Height="18">' +
             cellStr("ラック名", "ColHead") + cellStr("U範囲", "ColHead") + cellStr("表示名", "ColHead") +
             cellStr("モデル", "ColHead") + cellStr("ホスト名", "ColHead") +
             cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
-            cellStr("消費電力(kVA)", "ColHead") + cellStr("電圧", "ColHead") + cellStr("重量(kg)", "ColHead") +
+            cellStr("消費電力100V(kVA)", "ColHead") + cellStr("消費電力200V(kVA)", "ColHead") + cellStr("重量(kg)", "ColHead") +
           '</Row>' +
           overviewRows +
         '</Table>' +
@@ -1100,10 +1101,13 @@
         }
         var centerStyle = styleForColor(r.color);
         var leftStyle = colorStyles[r.color].left;
+        var is100V = (r.voltage || "100V") === "100V";
         return "<Row>" + cellStr(r.range, centerStyle) + cellStr(r.label, leftStyle) +
           cellStr(r.model, leftStyle) + cellStr(r.hostname, leftStyle) +
           cellNum(r.height, centerStyle) + cellStr(r.category, leftStyle) +
-          cellNum(r.power, centerStyle) + cellStr(r.voltage, centerStyle) + cellNum(r.weight, centerStyle) + "</Row>";
+          (is100V ? cellNum(r.power, centerStyle) : cellStr("-", centerStyle)) +
+          (is100V ? cellStr("-", centerStyle) : cellNum(r.power, centerStyle)) +
+          cellNum(r.weight, centerStyle) + "</Row>";
       }).join("");
 
       var powerTotals = powerTotalsByVoltage(rack.devices);
@@ -1112,8 +1116,8 @@
         "<Data ss:Type=\"String\">合計</Data></Cell>" +
         cellStr("", "ColHead") +
         cellStr("", "ColHead") +
-        cellStr(formatNum(powerTotals["100V"]) + "(100V) / " + formatNum(powerTotals["200V"]) + "(200V)", "ColHead") +
-        cellStr("", "ColHead") + cellNum(totalWeight, "ColHead") + "</Row>";
+        cellNum(powerTotals["100V"], "ColHead") + cellNum(powerTotals["200V"], "ColHead") +
+        cellNum(totalWeight, "ColHead") + "</Row>";
 
       var diagramHeaderRow = '<Row ss:Height="16"><Cell ss:StyleID="DiagHeader"><Data ss:Type="String">ラック図（U1 = 最下段）</Data></Cell></Row>';
       var diagramRows = buildDiagramRows(rack);
@@ -1122,13 +1126,13 @@
             cellStr("U", "ColHead") + cellStr("表示名", "ColHead") +
             cellStr("モデル", "ColHead") + cellStr("ホスト名", "ColHead") +
             cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
-            cellStr("消費電力(kVA)", "ColHead") + cellStr("電圧", "ColHead") + cellStr("重量(kg)", "ColHead") +
+            cellStr("消費電力100V(kVA)", "ColHead") + cellStr("消費電力200V(kVA)", "ColHead") + cellStr("重量(kg)", "ColHead") +
           '</Row>';
 
       return '<Worksheet ss:Name="' + sheetNameSafe(rack.name) + '">' +
         '<Table>' +
           '<Column ss:Width="50"/><Column ss:Width="140"/><Column ss:Width="150"/><Column ss:Width="100"/>' +
-          '<Column ss:Width="60"/><Column ss:Width="110"/><Column ss:Width="90"/><Column ss:Width="60"/><Column ss:Width="80"/>' +
+          '<Column ss:Width="60"/><Column ss:Width="110"/><Column ss:Width="95"/><Column ss:Width="95"/><Column ss:Width="80"/>' +
           '<Row ss:Height="22"><Cell ss:StyleID="Title" ss:MergeAcross="8"><Data ss:Type="String">' +
             xmlEscape(rack.name + " (19インチ / " + rack.uHeight + "U)") + '</Data></Cell></Row>' +
           diagramHeaderRow +
