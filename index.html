@@ -61,7 +61,7 @@
     overflow-y: auto;
   }
   .library-panel h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  #btnAddTemplate { margin-bottom: 12px; }
+  .library-add-actions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 
   .library-list { display: flex; flex-direction: column; gap: 8px; }
   .lib-item {
@@ -163,6 +163,24 @@
   }
   .modal input[type=color] { width: 100%; height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; }
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+  .import-modal { width: 460px; max-width: 92vw; }
+  .import-summary { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+  .import-list { max-height: 360px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+  .import-sheet-header {
+    font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase;
+    padding: 6px 10px; background: #f4f5f7; border-bottom: 1px solid var(--border);
+  }
+  .import-row {
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+    border-bottom: 1px solid var(--border); font-size: 12px;
+  }
+  .import-row:last-child { border-bottom: none; }
+  .import-row .lib-swatch { width: 14px; height: 14px; }
+  .import-row-info { flex: 1; min-width: 0; }
+  .import-row-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .import-row-meta { color: var(--muted); font-size: 11px; }
+  .import-error { padding: 10px; font-size: 12px; color: var(--danger); }
 </style>
 </head>
 <body>
@@ -184,7 +202,11 @@
   <div class="workspace">
     <aside class="library-panel">
       <h2>機器ライブラリ</h2>
-      <button id="btnAddTemplate" class="primary">+ 機器を登録</button>
+      <div class="library-add-actions">
+        <button id="btnAddTemplate" class="primary">+ 機器を登録</button>
+        <button id="btnImportExcel">📥 Excel取り込み</button>
+      </div>
+      <input type="file" id="excelImportInput" accept=".xlsx,.xlsm" hidden>
       <div id="libraryList" class="library-list"></div>
     </aside>
     <main id="racksArea" class="racks-area"></main>
@@ -216,6 +238,18 @@
     <div class="modal-actions">
       <button id="tplCancel">キャンセル</button>
       <button id="tplSave" class="primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<div id="importPreviewModal" class="modal-overlay hidden">
+  <div class="modal import-modal">
+    <h3>Excel取り込みプレビュー</h3>
+    <p id="importSummary" class="import-summary"></p>
+    <div id="importList" class="import-list"></div>
+    <div class="modal-actions">
+      <button id="importCancel">キャンセル</button>
+      <button id="importConfirm" class="primary">この内容で取り込む</button>
     </div>
   </div>
 </div>
@@ -1208,6 +1242,323 @@
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   }
+
+  // ---------- Excel import (メーカー諸元表 .xlsx / .xlsm) ----------
+  var IMPORT_PALETTE = ["#60a5fa", "#34d399", "#f59e0b", "#a78bfa", "#f472b6", "#38bdf8", "#fb923c", "#4ade80"];
+
+  function readUInt32LE(view, off) { return view.getUint32(off, true); }
+  function readUInt16LE(view, off) { return view.getUint16(off, true); }
+
+  // 最小限のZIP(central directory)パーサ。DEFLATE本体の展開はブラウザのDecompressionStreamに委譲する。
+  function parseZipEntries(buffer) {
+    var view = new DataView(buffer);
+    var bytes = new Uint8Array(buffer);
+    var EOCD_SIG = 0x06054b50;
+    var found = -1;
+    for (var i = bytes.length - 22; i >= 0 && i >= bytes.length - 22 - 65536; i--) {
+      if (readUInt32LE(view, i) === EOCD_SIG) { found = i; break; }
+    }
+    if (found === -1) throw new Error("ZIP形式として認識できませんでした");
+    var entryCount = readUInt16LE(view, found + 10);
+    var cdOffset = readUInt32LE(view, found + 16);
+
+    var entries = {};
+    var ptr = cdOffset;
+    for (var e = 0; e < entryCount; e++) {
+      if (readUInt32LE(view, ptr) !== 0x02014b50) break;
+      var method = readUInt16LE(view, ptr + 10);
+      var compSize = readUInt32LE(view, ptr + 20);
+      var nameLen = readUInt16LE(view, ptr + 28);
+      var extraLen = readUInt16LE(view, ptr + 30);
+      var commentLen = readUInt16LE(view, ptr + 32);
+      var localOffset = readUInt32LE(view, ptr + 42);
+      var name = new TextDecoder("utf-8").decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+      entries[name] = { method: method, compSize: compSize, localOffset: localOffset };
+      ptr += 46 + nameLen + extraLen + commentLen;
+    }
+    return { view: view, bytes: bytes, entries: entries };
+  }
+
+  async function extractZipEntry(zip, name) {
+    var entry = zip.entries[name];
+    if (!entry) return null;
+    var view = zip.view, bytes = zip.bytes, off = entry.localOffset;
+    if (readUInt32LE(view, off) !== 0x04034b50) throw new Error("ZIPローカルヘッダーが不正です");
+    var nameLen = readUInt16LE(view, off + 26);
+    var extraLen = readUInt16LE(view, off + 28);
+    var dataStart = off + 30 + nameLen + extraLen;
+    var compressed = bytes.subarray(dataStart, dataStart + entry.compSize);
+    if (entry.method === 0) return compressed;
+    if (entry.method !== 8) throw new Error("未対応の圧縮方式です (method " + entry.method + ")");
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("お使いのブラウザはExcel取り込み機能に対応していません（DecompressionStream未対応）");
+    }
+    var ds = new DecompressionStream("deflate-raw");
+    var stream = new Blob([compressed]).stream().pipeThrough(ds);
+    var buf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+
+  async function extractZipText(zip, name) {
+    var data = await extractZipEntry(zip, name);
+    if (!data) return null;
+    return new TextDecoder("utf-8").decode(data);
+  }
+
+  function parseSharedStrings(xmlText) {
+    if (!xmlText) return [];
+    var doc = new DOMParser().parseFromString(xmlText, "application/xml");
+    var siNodes = doc.getElementsByTagName("si");
+    var result = [];
+    for (var i = 0; i < siNodes.length; i++) {
+      var tNodes = siNodes[i].getElementsByTagName("t");
+      var text = "";
+      for (var j = 0; j < tNodes.length; j++) text += tNodes[j].textContent;
+      result.push(text);
+    }
+    return result;
+  }
+
+  function cellRefToCol(ref) {
+    var match = /^([A-Z]+)(\d+)$/.exec(ref);
+    if (!match) return null;
+    var col = 0;
+    var letters = match[1];
+    for (var i = 0; i < letters.length; i++) col = col * 26 + (letters.charCodeAt(i) - 64);
+    return { col: col - 1, row: parseInt(match[2], 10) };
+  }
+
+  function parseSheetGrid(xmlText, sharedStrings) {
+    var doc = new DOMParser().parseFromString(xmlText, "application/xml");
+    var rowNodes = doc.getElementsByTagName("row");
+    var grid = {};
+    for (var r = 0; r < rowNodes.length; r++) {
+      var cellNodes = rowNodes[r].getElementsByTagName("c");
+      for (var c = 0; c < cellNodes.length; c++) {
+        var cellEl = cellNodes[c];
+        var ref = cellEl.getAttribute("r");
+        var pos = ref ? cellRefToCol(ref) : null;
+        if (!pos) continue;
+        var type = cellEl.getAttribute("t");
+        var value;
+        if (type === "inlineStr") {
+          var isNode = cellEl.getElementsByTagName("is")[0];
+          value = isNode ? isNode.textContent : "";
+        } else {
+          var vNode = cellEl.getElementsByTagName("v")[0];
+          var raw = vNode ? vNode.textContent : "";
+          if (type === "s") {
+            var idx = parseInt(raw, 10);
+            value = sharedStrings[idx] !== undefined ? sharedStrings[idx] : "";
+          } else if (type === "str" || type === "b") {
+            value = raw;
+          } else {
+            value = raw === "" ? "" : parseFloat(raw);
+          }
+        }
+        if (!grid[pos.row]) grid[pos.row] = {};
+        grid[pos.row][pos.col] = value;
+      }
+    }
+    return grid;
+  }
+
+  function gridText(grid, row, col) {
+    var v = grid[row] ? grid[row][col] : undefined;
+    return v === undefined || v === null ? "" : String(v).trim();
+  }
+  function gridNum(grid, row, col) {
+    var v = grid[row] ? grid[row][col] : undefined;
+    var n = typeof v === "number" ? v : parseFloat(v);
+    return isFinite(n) ? n : null;
+  }
+
+  // 「諸元表」形式のシートからヘッダー位置を検出する
+  function findSpecHeader(grid) {
+    var modelCol = null, headerRow = null, uHeightCol = null, weightCol = null, maxPowerCol = null;
+    var rows = Object.keys(grid).map(Number).sort(function (a, b) { return a - b; });
+    for (var ri = 0; ri < rows.length && ri < 20; ri++) {
+      var row = rows[ri];
+      var cols = Object.keys(grid[row]).map(Number);
+      for (var ci = 0; ci < cols.length; ci++) {
+        var text = gridText(grid, row, cols[ci]);
+        if (text === "製品名" && modelCol === null) { modelCol = cols[ci]; headerRow = row; }
+        if (text.indexOf("U数") === 0 && uHeightCol === null) uHeightCol = cols[ci];
+        if (text.indexOf("重量") === 0 && weightCol === null) weightCol = cols[ci];
+        if (text.indexOf("MAX Potential Power") === 0) {
+          // このグループの先頭列がそのまま「消費電力(W)」の列になっている
+          maxPowerCol = cols[ci];
+        }
+      }
+      if (modelCol !== null && uHeightCol !== null && weightCol !== null && maxPowerCol !== null) break;
+    }
+    if (modelCol === null || headerRow === null) return null;
+    return {
+      headerRow: headerRow,
+      noCol: modelCol - 1,
+      modelCol: modelCol,
+      categoryCol: modelCol + 1,
+      uHeightCol: uHeightCol,
+      weightCol: weightCol,
+      maxPowerCol: maxPowerCol
+    };
+  }
+
+  function extractSpecRows(grid, cols) {
+    // 諸元NO.列に数値が入っている行をデータ行とみなす。連続5行見つからなければ打ち切り(TOTAL行や表の終端)。
+    var devices = [];
+    var row = cols.headerRow + 1;
+    var maxRow = cols.headerRow + 1000;
+    var blankStreak = 0;
+    while (row <= maxRow && blankStreak < 5) {
+      var no = gridNum(grid, row, cols.noCol);
+      if (no === null) {
+        blankStreak++;
+        row++;
+        continue;
+      }
+      blankStreak = 0;
+      var model = gridText(grid, row, cols.modelCol);
+      if (model) {
+        var powerW = gridNum(grid, row, cols.maxPowerCol);
+        devices.push({
+          model: model,
+          category: gridText(grid, row, cols.categoryCol),
+          uHeight: gridNum(grid, row, cols.uHeightCol) || 1,
+          weight: gridNum(grid, row, cols.weightCol) || 0,
+          power: powerW !== null ? round2(powerW / 1000) : 0,
+          voltage: "100V"
+        });
+      }
+      row++;
+    }
+    return devices;
+  }
+
+  async function parseWorkbook(arrayBuffer) {
+    var zip = parseZipEntries(arrayBuffer);
+    var workbookXml = await extractZipText(zip, "xl/workbook.xml");
+    var relsXml = await extractZipText(zip, "xl/_rels/workbook.xml.rels");
+    if (!workbookXml || !relsXml) throw new Error("Excelファイルの構造を読み取れませんでした");
+    var sharedStrings = parseSharedStrings(await extractZipText(zip, "xl/sharedStrings.xml"));
+
+    var wbDoc = new DOMParser().parseFromString(workbookXml, "application/xml");
+    var relsDoc = new DOMParser().parseFromString(relsXml, "application/xml");
+    var relMap = {};
+    var relNodes = relsDoc.getElementsByTagName("Relationship");
+    for (var i = 0; i < relNodes.length; i++) {
+      relMap[relNodes[i].getAttribute("Id")] = relNodes[i].getAttribute("Target");
+    }
+
+    var sheetNodes = wbDoc.getElementsByTagName("sheet");
+    var results = [];
+    for (var s = 0; s < sheetNodes.length; s++) {
+      var name = sheetNodes[s].getAttribute("name");
+      var rid = sheetNodes[s].getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id")
+        || sheetNodes[s].getAttribute("r:id");
+      var target = relMap[rid];
+      if (!target) continue;
+      var path = target.indexOf("/") === 0 ? target.slice(1) : "xl/" + target.replace(/^\.?\//, "");
+      var sheetXml = await extractZipText(zip, path);
+      if (!sheetXml) continue;
+      var grid = parseSheetGrid(sheetXml, sharedStrings);
+      var header = findSpecHeader(grid);
+      if (!header) continue;
+      var devices = extractSpecRows(grid, header);
+      if (devices.length) results.push({ sheetName: name, devices: devices });
+    }
+    return results;
+  }
+
+  var pendingImport = [];
+  function openImportPreview(sheets) {
+    pendingImport = [];
+    var listEl = document.getElementById("importList");
+    listEl.innerHTML = "";
+    var total = 0;
+    sheets.forEach(function (sheet) {
+      var sheetHeader = document.createElement("div");
+      sheetHeader.className = "import-sheet-header";
+      sheetHeader.textContent = sheet.sheetName + "（" + sheet.devices.length + "件）";
+      listEl.appendChild(sheetHeader);
+      sheet.devices.forEach(function (d) {
+        var color = IMPORT_PALETTE[pendingImport.length % IMPORT_PALETTE.length];
+        var tpl = {
+          id: uid(), model: d.model, hostname: "", uHeight: d.uHeight,
+          category: d.category, power: d.power, voltage: d.voltage,
+          weight: d.weight, color: color
+        };
+        pendingImport.push(tpl);
+        total++;
+
+        var row = document.createElement("div");
+        row.className = "import-row";
+        var swatch = document.createElement("div");
+        swatch.className = "lib-swatch";
+        swatch.style.background = color;
+        var info = document.createElement("div");
+        info.className = "import-row-info";
+        var nameEl = document.createElement("div");
+        nameEl.className = "import-row-name";
+        nameEl.textContent = tpl.model;
+        var metaEl = document.createElement("div");
+        metaEl.className = "import-row-meta";
+        metaEl.textContent = tpl.uHeight + "U ・ " + (tpl.category || "-") + " ・ " + tpl.power + "kVA ・ " + tpl.weight + "kg";
+        info.appendChild(nameEl);
+        info.appendChild(metaEl);
+        row.appendChild(swatch);
+        row.appendChild(info);
+        listEl.appendChild(row);
+      });
+    });
+    document.getElementById("importSummary").textContent = total + "件の機器を検出しました。内容を確認して取り込んでください。";
+    document.getElementById("importPreviewModal").classList.remove("hidden");
+  }
+  function showImportError(message) {
+    pendingImport = [];
+    var listEl = document.getElementById("importList");
+    listEl.innerHTML = '<div class="import-error"></div>';
+    listEl.firstChild.textContent = message;
+    document.getElementById("importSummary").textContent = "";
+    document.getElementById("importPreviewModal").classList.remove("hidden");
+  }
+  function closeImportPreview() {
+    document.getElementById("importPreviewModal").classList.add("hidden");
+    pendingImport = [];
+  }
+
+  document.getElementById("btnImportExcel").addEventListener("click", function () {
+    document.getElementById("excelImportInput").click();
+  });
+  document.getElementById("excelImportInput").addEventListener("change", function (e) {
+    var file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      parseWorkbook(reader.result).then(function (sheets) {
+        if (!sheets.length) {
+          showImportError("諸元表として認識できる表が見つかりませんでした。「製品名」「U数」などの見出しを含む諸元表形式のファイルを選択してください。");
+          return;
+        }
+        openImportPreview(sheets);
+      }).catch(function (err) {
+        showImportError("読み込みに失敗しました: " + err.message);
+      });
+    };
+    reader.readAsArrayBuffer(file);
+  });
+  document.getElementById("importCancel").addEventListener("click", closeImportPreview);
+  document.getElementById("importPreviewModal").addEventListener("click", function (e) {
+    if (e.target.id === "importPreviewModal") closeImportPreview();
+  });
+  document.getElementById("importConfirm").addEventListener("click", function () {
+    if (!pendingImport.length) { closeImportPreview(); return; }
+    pendingImport.forEach(function (tpl) { state.library.push(tpl); });
+    persist();
+    renderLibrary();
+    closeImportPreview();
+  });
 
   // ---------- init ----------
   function renderAll() {
