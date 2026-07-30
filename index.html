@@ -296,8 +296,11 @@
     }
     return true;
   }
+  function round2(n) {
+    return Math.round(n * 100) / 100;
+  }
   function formatNum(n) {
-    return (Math.round(n * 100) / 100).toString();
+    return round2(n).toString();
   }
   function powerTotalsByVoltage(devices) {
     var totals = { "100V": 0, "200V": 0 };
@@ -931,31 +934,28 @@
   }
 
   function rackDeviceRows(rack) {
-    // ラック上部(U番号が大きい)から下部へ向かって並べる。空きは1U毎に個別の行として出力する。
+    // ラック上部(U番号が大きい)から下部へ向かって、1U毎に1行を出力する（複数U機器もまとめず各Uごとに1行）。
     var rows = [];
     var sorted = rack.devices.slice().sort(function (a, b) {
       return (b.startU + b.uHeight) - (a.startU + a.uHeight);
     });
-    var cursor = rack.uHeight;
-    sorted.forEach(function (d) {
-      var topEndU = d.startU + d.uHeight - 1;
-      for (var u = cursor; u > topEndU; u--) {
+    var idx = 0;
+    for (var u = rack.uHeight; u >= 1; u--) {
+      var dev = (idx < sorted.length) ? sorted[idx] : null;
+      if (dev && u <= (dev.startU + dev.uHeight - 1) && u >= dev.startU) {
+        rows.push({
+          empty: false, range: String(u), height: 1,
+          label: dev.label, model: dev.model || "", hostname: dev.hostname || "",
+          category: dev.category || "", color: dev.color,
+          power: dev.power || 0, weight: dev.weight || 0, voltage: dev.voltage || ""
+        });
+        if (u === dev.startU) idx++;
+      } else {
         rows.push({ empty: true, range: String(u), height: 1 });
       }
-      rows.push({
-        empty: false, range: rangeLabel(d.startU, topEndU), height: d.uHeight,
-        label: d.label, model: d.model || "", hostname: d.hostname || "",
-        category: d.category || "", color: d.color,
-        power: d.power || 0, weight: d.weight || 0, voltage: d.voltage || ""
-      });
-      cursor = d.startU - 1;
-    });
-    for (var u2 = cursor; u2 >= 1; u2--) {
-      rows.push({ empty: true, range: String(u2), height: 1 });
     }
     return rows;
   }
-  function rangeLabel(start, end) { return start === end ? String(start) : (start + "-" + end); }
 
   function exportExcel() {
     if (state.racks.length === 0) { alert("ラックがありません"); return; }
@@ -1111,13 +1111,13 @@
       }).join("");
 
       var powerTotals = powerTotalsByVoltage(rack.devices);
-      var totalWeight = deviceRows.reduce(function (s, r) { return s + (r.empty ? 0 : r.weight); }, 0);
+      var totalWeight = rack.devices.reduce(function (s, d) { return s + (d.weight || 0); }, 0);
       var totalRow = "<Row ss:Height=\"18\"><Cell ss:StyleID=\"ColHead\" ss:MergeAcross=\"3\">" +
         "<Data ss:Type=\"String\">合計</Data></Cell>" +
         cellStr("", "ColHead") +
         cellStr("", "ColHead") +
-        cellNum(powerTotals["100V"], "ColHead") + cellNum(powerTotals["200V"], "ColHead") +
-        cellNum(totalWeight, "ColHead") + "</Row>";
+        cellNum(round2(powerTotals["100V"]), "ColHead") + cellNum(round2(powerTotals["200V"]), "ColHead") +
+        cellNum(round2(totalWeight), "ColHead") + "</Row>";
 
       var diagramHeaderRow = '<Row ss:Height="16"><Cell ss:StyleID="DiagHeader"><Data ss:Type="String">ラック図（U1 = 最下段）</Data></Cell></Row>';
       var diagramRows = buildDiagramRows(rack);
