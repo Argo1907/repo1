@@ -224,8 +224,8 @@
     <input type="number" id="tplHeight" min="1" max="60" value="1">
     <label>カテゴリ（任意）</label>
     <input type="text" id="tplCategory" placeholder="例: サーバー / ネットワーク / 電源">
-    <label>消費電力 (kVA)</label>
-    <input type="number" id="tplPower" min="0" step="0.01" value="0">
+    <label>消費電力 (W)</label>
+    <input type="number" id="tplPower" min="0" step="1" value="0">
     <label>電圧</label>
     <select id="tplVoltage">
       <option value="100V">100V</option>
@@ -268,12 +268,12 @@
 
   function defaultLibrary() {
     return [
-      { id: uid(), model: "サーバー (1U)", hostname: "", uHeight: 1, color: "#60a5fa", category: "サーバー", power: 0.15, voltage: "100V", weight: 12 },
-      { id: uid(), model: "サーバー (2U)", hostname: "", uHeight: 2, color: "#3b82f6", category: "サーバー", power: 0.28, voltage: "100V", weight: 22 },
-      { id: uid(), model: "L2スイッチ", hostname: "", uHeight: 1, color: "#34d399", category: "ネットワーク", power: 0.04, voltage: "100V", weight: 4 },
-      { id: uid(), model: "ファイアウォール", hostname: "", uHeight: 1, color: "#10b981", category: "ネットワーク", power: 0.06, voltage: "100V", weight: 5 },
-      { id: uid(), model: "UPS", hostname: "", uHeight: 2, color: "#f59e0b", category: "電源", power: 0.05, voltage: "200V", weight: 25 },
-      { id: uid(), model: "PDU", hostname: "", uHeight: 1, color: "#fbbf24", category: "電源", power: 0.01, voltage: "200V", weight: 3 },
+      { id: uid(), model: "サーバー (1U)", hostname: "", uHeight: 1, color: "#60a5fa", category: "サーバー", power: 150, voltage: "100V", weight: 12 },
+      { id: uid(), model: "サーバー (2U)", hostname: "", uHeight: 2, color: "#3b82f6", category: "サーバー", power: 280, voltage: "100V", weight: 22 },
+      { id: uid(), model: "L2スイッチ", hostname: "", uHeight: 1, color: "#34d399", category: "ネットワーク", power: 40, voltage: "100V", weight: 4 },
+      { id: uid(), model: "ファイアウォール", hostname: "", uHeight: 1, color: "#10b981", category: "ネットワーク", power: 60, voltage: "100V", weight: 5 },
+      { id: uid(), model: "UPS", hostname: "", uHeight: 2, color: "#f59e0b", category: "電源", power: 50, voltage: "200V", weight: 25 },
+      { id: uid(), model: "PDU", hostname: "", uHeight: 1, color: "#fbbf24", category: "電源", power: 10, voltage: "200V", weight: 3 },
       { id: uid(), model: "パッチパネル", hostname: "", uHeight: 1, color: "#a78bfa", category: "配線", power: 0, voltage: "100V", weight: 2 },
       { id: uid(), model: "ブランクパネル", hostname: "", uHeight: 1, color: "#d1d5db", category: "その他", power: 0, voltage: "100V", weight: 1 }
     ];
@@ -389,7 +389,7 @@
       var meta = document.createElement("div");
       meta.className = "lib-meta";
       meta.textContent = tpl.uHeight + "U" + (tpl.category ? " ・ " + tpl.category : "") +
-        " ・ " + (tpl.power || 0) + "kVA ・ " + (tpl.voltage || "100V") + " ・ " + (tpl.weight || 0) + "kg";
+        " ・ " + (tpl.power || 0) + "W ・ " + (tpl.voltage || "100V") + " ・ " + (tpl.weight || 0) + "kg";
       info.appendChild(name);
       info.appendChild(meta);
 
@@ -570,8 +570,8 @@
     var totals = document.createElement("div");
     totals.className = "rack-totals";
     [
-      "消費電力合計 (100V): " + formatNum(powerTotals["100V"]) + "kVA",
-      "消費電力合計 (200V): " + formatNum(powerTotals["200V"]) + "kVA",
+      "消費電力合計 (100V): " + formatNum(powerTotals["100V"]) + "W",
+      "消費電力合計 (200V): " + formatNum(powerTotals["200V"]) + "W",
       "重量合計: " + formatNum(totalWeight) + "kg"
     ].forEach(function (line) {
       var lineEl = document.createElement("div");
@@ -620,7 +620,7 @@
     el.style.color = contrastColor(dev.color);
     el.textContent = dev.label;
     el.draggable = true;
-    el.title = dev.label + " (" + dev.uHeight + "U ・ " + (dev.power || 0) + "kVA ・ " + (dev.voltage || "100V") + " ・ " + (dev.weight || 0) + "kg) - ダブルクリックで名称変更";
+    el.title = dev.label + " (" + dev.uHeight + "U ・ " + (dev.power || 0) + "W ・ " + (dev.voltage || "100V") + " ・ " + (dev.weight || 0) + "kg) - ダブルクリックで名称変更";
 
     el.addEventListener("click", function (e) {
       e.stopPropagation();
@@ -919,9 +919,9 @@
 
       ctx.fillStyle = "#6b7280";
       ctx.font = "10px sans-serif";
-      ctx.fillText("消費電力合計 (100V): " + formatNum(powerTotals["100V"]) + "kVA",
+      ctx.fillText("消費電力合計 (100V): " + formatNum(powerTotals["100V"]) + "W",
         x + rackWidthPx / 2, headerH + 12);
-      ctx.fillText("消費電力合計 (200V): " + formatNum(powerTotals["200V"]) + "kVA",
+      ctx.fillText("消費電力合計 (200V): " + formatNum(powerTotals["200V"]) + "W",
         x + rackWidthPx / 2, headerH + 24);
       ctx.fillText("重量合計: " + formatNum(totalWeight) + "kg",
         x + rackWidthPx / 2, headerH + subHeaderH - 3);
@@ -1174,7 +1174,7 @@
             cellStr("ラック名", "ColHead") + cellStr("U範囲", "ColHead") + cellStr("表示名", "ColHead") +
             cellStr("モデル", "ColHead") + cellStr("ホスト名", "ColHead") +
             cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
-            cellStr("消費電力100V(kVA)", "ColHead") + cellStr("消費電力200V(kVA)", "ColHead") + cellStr("重量(kg)", "ColHead") +
+            cellStr("消費電力100V(W)", "ColHead") + cellStr("消費電力200V(W)", "ColHead") + cellStr("重量(kg)", "ColHead") +
           '</Row>' +
           overviewRows +
         '</Table>' +
@@ -1201,7 +1201,7 @@
             cellStr("U", "ColHead") + cellStr("表示名", "ColHead") +
             cellStr("モデル", "ColHead") + cellStr("ホスト名", "ColHead") +
             cellStr("高さ(U)", "ColHead") + cellStr("カテゴリ", "ColHead") +
-            cellStr("消費電力100V(kVA)", "ColHead") + cellStr("消費電力200V(kVA)", "ColHead") + cellStr("重量(kg)", "ColHead") +
+            cellStr("消費電力100V(W)", "ColHead") + cellStr("消費電力200V(W)", "ColHead") + cellStr("重量(kg)", "ColHead") +
           '</Row>';
 
       return '<Worksheet ss:Name="' + sheetNameSafe(rack.name) + '">' +
@@ -1426,7 +1426,7 @@
           category: gridText(grid, row, cols.categoryCol),
           uHeight: gridNum(grid, row, cols.uHeightCol) || 1,
           weight: gridNum(grid, row, cols.weightCol) || 0,
-          power: powerW !== null ? round2(powerW / 1000) : 0,
+          power: powerW !== null ? round2(powerW) : 0,
           voltage: "100V"
         });
       }
@@ -1503,7 +1503,7 @@
         nameEl.textContent = tpl.model;
         var metaEl = document.createElement("div");
         metaEl.className = "import-row-meta";
-        metaEl.textContent = tpl.uHeight + "U ・ " + (tpl.category || "-") + " ・ " + tpl.power + "kVA ・ " + tpl.weight + "kg";
+        metaEl.textContent = tpl.uHeight + "U ・ " + (tpl.category || "-") + " ・ " + tpl.power + "W ・ " + tpl.weight + "kg";
         info.appendChild(nameEl);
         info.appendChild(metaEl);
         row.appendChild(swatch);
