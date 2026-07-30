@@ -299,6 +299,17 @@
   function formatNum(n) {
     return (Math.round(n * 100) / 100).toString();
   }
+  function powerTotalsByVoltage(devices) {
+    var totals = { "100V": 0, "200V": 0 };
+    devices.forEach(function (d) {
+      var v = d.voltage || "100V";
+      totals[v] = (totals[v] || 0) + (d.power || 0);
+    });
+    return totals;
+  }
+  function formatPowerTotals(totals) {
+    return "100V " + formatNum(totals["100V"]) + "kVA ・ 200V " + formatNum(totals["200V"]) + "kVA";
+  }
   function displayName(model, hostname) {
     return hostname ? (model + " (" + hostname + ")") : model;
   }
@@ -520,11 +531,11 @@
     usage.appendChild(usageText);
     usage.appendChild(usageTrack);
 
-    var totalPower = rack.devices.reduce(function (sum, d) { return sum + (d.power || 0); }, 0);
+    var powerTotals = powerTotalsByVoltage(rack.devices);
     var totalWeight = rack.devices.reduce(function (sum, d) { return sum + (d.weight || 0); }, 0);
     var totals = document.createElement("div");
     totals.className = "rack-totals";
-    totals.textContent = "消費電力合計: " + formatNum(totalPower) + "kVA ・ 重量合計: " + formatNum(totalWeight) + "kg";
+    totals.textContent = "消費電力合計: " + formatPowerTotals(powerTotals) + " ・ 重量合計: " + formatNum(totalWeight) + "kg";
 
     // body
     var bodyWrap = document.createElement("div");
@@ -840,7 +851,7 @@
   // ---------- PNG export ----------
   function exportPng() {
     if (state.racks.length === 0) { alert("ラックがありません"); return; }
-    var gap = 40, headerH = 34, subHeaderH = 16, marginTop = 16, rackWidthPx = 220, numbersWidth = 22;
+    var gap = 40, headerH = 34, subHeaderH = 28, marginTop = 16, rackWidthPx = 220, numbersWidth = 22;
     var maxU = Math.max.apply(null, state.racks.map(function (r) { return r.uHeight; }));
     var totalWidth = gap + state.racks.length * (rackWidthPx + numbersWidth + gap);
     var totalHeight = headerH + subHeaderH + marginTop + maxU * U_PX + 30;
@@ -855,7 +866,7 @@
     state.racks.forEach(function (rack, idx) {
       var x = gap + idx * (rackWidthPx + numbersWidth + gap) + numbersWidth;
       var y = headerH + subHeaderH + marginTop;
-      var totalPower = rack.devices.reduce(function (s, d) { return s + (d.power || 0); }, 0);
+      var powerTotals = powerTotalsByVoltage(rack.devices);
       var totalWeight = rack.devices.reduce(function (s, d) { return s + (d.weight || 0); }, 0);
 
       ctx.fillStyle = "#111827";
@@ -866,7 +877,9 @@
 
       ctx.fillStyle = "#6b7280";
       ctx.font = "10px sans-serif";
-      ctx.fillText("消費電力: " + formatNum(totalPower) + "kVA ・ 重量: " + formatNum(totalWeight) + "kg",
+      ctx.fillText("消費電力: " + formatPowerTotals(powerTotals),
+        x + rackWidthPx / 2, headerH + 12);
+      ctx.fillText("重量: " + formatNum(totalWeight) + "kg",
         x + rackWidthPx / 2, headerH + subHeaderH - 2);
 
       ctx.strokeStyle = "#333333";
@@ -1093,13 +1106,14 @@
           cellNum(r.power, centerStyle) + cellStr(r.voltage, centerStyle) + cellNum(r.weight, centerStyle) + "</Row>";
       }).join("");
 
-      var totalPower = deviceRows.reduce(function (s, r) { return s + (r.empty ? 0 : r.power); }, 0);
+      var powerTotals = powerTotalsByVoltage(rack.devices);
       var totalWeight = deviceRows.reduce(function (s, r) { return s + (r.empty ? 0 : r.weight); }, 0);
       var totalRow = "<Row ss:Height=\"18\"><Cell ss:StyleID=\"ColHead\" ss:MergeAcross=\"3\">" +
         "<Data ss:Type=\"String\">合計</Data></Cell>" +
         cellStr("", "ColHead") +
         cellStr("", "ColHead") +
-        cellNum(totalPower, "ColHead") + cellStr("", "ColHead") + cellNum(totalWeight, "ColHead") + "</Row>";
+        cellStr(formatNum(powerTotals["100V"]) + "(100V) / " + formatNum(powerTotals["200V"]) + "(200V)", "ColHead") +
+        cellStr("", "ColHead") + cellNum(totalWeight, "ColHead") + "</Row>";
 
       var diagramHeaderRow = '<Row ss:Height="16"><Cell ss:StyleID="DiagHeader"><Data ss:Type="String">ラック図（U1 = 最下段）</Data></Cell></Row>';
       var diagramRows = buildDiagramRows(rack);
