@@ -20,7 +20,7 @@
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0; height: 100%;
-    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    font-family: "Meiryo UI", "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
     color: var(--text);
     background: var(--bg);
   }
@@ -912,13 +912,13 @@
       var totalWeight = rack.devices.reduce(function (s, d) { return s + (d.weight || 0); }, 0);
 
       ctx.fillStyle = "#111827";
-      ctx.font = "bold 13px sans-serif";
+      ctx.font = "bold 13px \"Meiryo UI\", Meiryo, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
       ctx.fillText(rack.name + " (19インチ / " + rack.uHeight + "U)", x + rackWidthPx / 2, headerH);
 
       ctx.fillStyle = "#6b7280";
-      ctx.font = "10px sans-serif";
+      ctx.font = "10px \"Meiryo UI\", Meiryo, sans-serif";
       ctx.fillText("消費電力合計 (100V): " + formatNum(powerTotals["100V"]) + "W",
         x + rackWidthPx / 2, headerH + 12);
       ctx.fillText("消費電力合計 (200V): " + formatNum(powerTotals["200V"]) + "W",
@@ -940,7 +940,7 @@
         ctx.lineTo(x + rackWidthPx, uy);
         ctx.stroke();
         ctx.fillStyle = "#9ca3af";
-        ctx.font = "9px sans-serif";
+        ctx.font = "9px \"Meiryo UI\", Meiryo, sans-serif";
         ctx.textAlign = "right";
         ctx.fillText(String(uLabel), x - 6, uy + U_PX - 7);
       }
@@ -954,7 +954,7 @@
         ctx.lineWidth = 1;
         ctx.strokeRect(x + 2, dy + 1, rackWidthPx - 4, dh - 2);
         ctx.fillStyle = contrastColor(d.color);
-        ctx.font = "11px sans-serif";
+        ctx.font = "11px \"Meiryo UI\", Meiryo, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(d.label, x + rackWidthPx / 2, dy + dh / 2, rackWidthPx - 10);
