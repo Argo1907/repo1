@@ -934,27 +934,77 @@
   }
 
   function rackDeviceRows(rack) {
-    // ラック上部(U番号が大きい)から下部へ向かって、1U毎に1行を出力する（複数U機器もまとめず各Uごとに1行）。
+    // ラック上部(U番号が大きい)から下部へ向かって並べる。機器は1件1行、空きはU毎に個別の行。
+    // (一覧シートなど、セル結合を使わないフラットな一覧表示向け)
     var rows = [];
     var sorted = rack.devices.slice().sort(function (a, b) {
       return (b.startU + b.uHeight) - (a.startU + a.uHeight);
     });
-    var idx = 0;
-    for (var u = rack.uHeight; u >= 1; u--) {
-      var dev = (idx < sorted.length) ? sorted[idx] : null;
-      if (dev && u <= (dev.startU + dev.uHeight - 1) && u >= dev.startU) {
-        rows.push({
-          empty: false, range: String(u), height: 1,
-          label: dev.label, model: dev.model || "", hostname: dev.hostname || "",
-          category: dev.category || "", color: dev.color,
-          power: dev.power || 0, weight: dev.weight || 0, voltage: dev.voltage || ""
-        });
-        if (u === dev.startU) idx++;
-      } else {
+    var cursor = rack.uHeight;
+    sorted.forEach(function (d) {
+      var topEndU = d.startU + d.uHeight - 1;
+      for (var u = cursor; u > topEndU; u--) {
         rows.push({ empty: true, range: String(u), height: 1 });
       }
+      rows.push({
+        empty: false, range: rangeLabel(d.startU, topEndU), height: d.uHeight,
+        label: d.label, model: d.model || "", hostname: d.hostname || "",
+        category: d.category || "", color: d.color,
+        power: d.power || 0, weight: d.weight || 0, voltage: d.voltage || ""
+      });
+      cursor = d.startU - 1;
+    });
+    for (var u2 = cursor; u2 >= 1; u2--) {
+      rows.push({ empty: true, range: String(u2), height: 1 });
     }
     return rows;
+  }
+  function rangeLabel(start, end) { return start === end ? String(start) : (start + "-" + end); }
+
+  // ラック用テーブル行(1U=1行, 複数U機器はセルを縦結合)を生成
+  function buildRackTableRows(rack, ctx) {
+    var sorted = rack.devices.slice().sort(function (a, b) {
+      return (b.startU + b.uHeight) - (a.startU + a.uHeight);
+    });
+    var idx = 0, skip = 0, xml = "";
+    for (var u = rack.uHeight; u >= 1; u--) {
+      if (skip > 0) {
+        skip--;
+        xml += "<Row>" + ctx.cellStr(String(u), "CellCenter") + "</Row>";
+        continue;
+      }
+      var dev = (idx < sorted.length) ? sorted[idx] : null;
+      if (dev && u === (dev.startU + dev.uHeight - 1)) {
+        idx++;
+        skip = dev.uHeight - 1;
+        var centerStyle = ctx.styleForColor(dev.color);
+        var leftStyle = ctx.colorStyles[dev.color].left;
+        var merge = dev.uHeight > 1 ? (' ss:MergeDown="' + (dev.uHeight - 1) + '"') : "";
+        var is100V = (dev.voltage || "100V") === "100V";
+        var power100 = is100V ? Number(dev.power || 0) : null;
+        var power200 = is100V ? null : Number(dev.power || 0);
+        xml += "<Row>" +
+          ctx.cellStr(String(u), "CellCenter") +
+          '<Cell ss:StyleID="' + leftStyle + '"' + merge + '><Data ss:Type="String">' + xmlEscape(dev.label) + '</Data></Cell>' +
+          '<Cell ss:StyleID="' + leftStyle + '"' + merge + '><Data ss:Type="String">' + xmlEscape(dev.model || "") + '</Data></Cell>' +
+          '<Cell ss:StyleID="' + leftStyle + '"' + merge + '><Data ss:Type="String">' + xmlEscape(dev.hostname || "") + '</Data></Cell>' +
+          '<Cell ss:StyleID="' + centerStyle + '"' + merge + '><Data ss:Type="Number">' + dev.uHeight + '</Data></Cell>' +
+          '<Cell ss:StyleID="' + leftStyle + '"' + merge + '><Data ss:Type="String">' + xmlEscape(dev.category || "") + '</Data></Cell>' +
+          (power100 !== null
+            ? '<Cell ss:StyleID="' + centerStyle + '"' + merge + '><Data ss:Type="Number">' + power100 + '</Data></Cell>' +
+              '<Cell ss:StyleID="' + centerStyle + '"' + merge + '><Data ss:Type="String">-</Data></Cell>'
+            : '<Cell ss:StyleID="' + centerStyle + '"' + merge + '><Data ss:Type="String">-</Data></Cell>' +
+              '<Cell ss:StyleID="' + centerStyle + '"' + merge + '><Data ss:Type="Number">' + power200 + '</Data></Cell>') +
+          '<Cell ss:StyleID="' + centerStyle + '"' + merge + '><Data ss:Type="Number">' + Number(dev.weight || 0) + '</Data></Cell>' +
+          "</Row>";
+      } else {
+        xml += "<Row>" + ctx.cellStr(String(u), "CellCenter") + ctx.cellStr("(空き)", "EmptyL") +
+          ctx.cellStr("-", "Empty") + ctx.cellStr("-", "Empty") +
+          ctx.cellNum(1, "CellCenter") + ctx.cellStr("-", "Empty") +
+          ctx.cellStr("-", "Empty") + ctx.cellStr("-", "Empty") + ctx.cellStr("-", "Empty") + "</Row>";
+      }
+    }
+    return xml;
   }
 
   function exportExcel() {
@@ -1090,25 +1140,9 @@
       '</Worksheet>';
 
     // per-rack sheets
+    var rowCtx = { cellStr: cellStr, cellNum: cellNum, styleForColor: styleForColor, colorStyles: colorStyles };
     var rackSheets = state.racks.map(function (rack) {
-      var deviceRows = rackDeviceRows(rack);
-      var rowsXml = deviceRows.map(function (r) {
-        if (r.empty) {
-          return "<Row>" + cellStr(r.range, "CellCenter") + cellStr("(空き)", "EmptyL") +
-            cellStr("-", "Empty") + cellStr("-", "Empty") +
-            cellNum(r.height, "CellCenter") + cellStr("-", "Empty") +
-            cellStr("-", "Empty") + cellStr("-", "Empty") + cellStr("-", "Empty") + "</Row>";
-        }
-        var centerStyle = styleForColor(r.color);
-        var leftStyle = colorStyles[r.color].left;
-        var is100V = (r.voltage || "100V") === "100V";
-        return "<Row>" + cellStr(r.range, centerStyle) + cellStr(r.label, leftStyle) +
-          cellStr(r.model, leftStyle) + cellStr(r.hostname, leftStyle) +
-          cellNum(r.height, centerStyle) + cellStr(r.category, leftStyle) +
-          (is100V ? cellNum(r.power, centerStyle) : cellStr("-", centerStyle)) +
-          (is100V ? cellStr("-", centerStyle) : cellNum(r.power, centerStyle)) +
-          cellNum(r.weight, centerStyle) + "</Row>";
-      }).join("");
+      var rowsXml = buildRackTableRows(rack, rowCtx);
 
       var powerTotals = powerTotalsByVoltage(rack.devices);
       var totalWeight = rack.devices.reduce(function (s, d) { return s + (d.weight || 0); }, 0);
