@@ -107,7 +107,7 @@
   .rack-usage-fill { height: 100%; background: var(--accent); }
   .rack-usage-fill.warn { background: #f59e0b; }
   .rack-usage-fill.full { background: var(--danger); }
-  .rack-totals { font-size: 11px; color: var(--muted); margin: -4px 0 10px; }
+  .rack-totals { font-size: 11px; color: var(--muted); margin: -4px 0 10px; line-height: 1.5; }
 
   .rack-body-wrap { display: flex; }
   .rack-numbers {
@@ -309,9 +309,6 @@
       totals[v] = (totals[v] || 0) + (d.power || 0);
     });
     return totals;
-  }
-  function formatPowerTotals(totals) {
-    return "100V " + formatNum(totals["100V"]) + "kVA ・ 200V " + formatNum(totals["200V"]) + "kVA";
   }
   function displayName(model, hostname) {
     return hostname ? (model + " (" + hostname + ")") : model;
@@ -538,7 +535,15 @@
     var totalWeight = rack.devices.reduce(function (sum, d) { return sum + (d.weight || 0); }, 0);
     var totals = document.createElement("div");
     totals.className = "rack-totals";
-    totals.textContent = "消費電力合計: " + formatPowerTotals(powerTotals) + " ・ 重量合計: " + formatNum(totalWeight) + "kg";
+    [
+      "消費電力合計 (100V): " + formatNum(powerTotals["100V"]) + "kVA",
+      "消費電力合計 (200V): " + formatNum(powerTotals["200V"]) + "kVA",
+      "重量合計: " + formatNum(totalWeight) + "kg"
+    ].forEach(function (line) {
+      var lineEl = document.createElement("div");
+      lineEl.textContent = line;
+      totals.appendChild(lineEl);
+    });
 
     // body
     var bodyWrap = document.createElement("div");
@@ -854,7 +859,7 @@
   // ---------- PNG export ----------
   function exportPng() {
     if (state.racks.length === 0) { alert("ラックがありません"); return; }
-    var gap = 40, headerH = 34, subHeaderH = 28, marginTop = 16, rackWidthPx = 220, numbersWidth = 22;
+    var gap = 40, headerH = 34, subHeaderH = 39, marginTop = 16, rackWidthPx = 220, numbersWidth = 22;
     var maxU = Math.max.apply(null, state.racks.map(function (r) { return r.uHeight; }));
     var totalWidth = gap + state.racks.length * (rackWidthPx + numbersWidth + gap);
     var totalHeight = headerH + subHeaderH + marginTop + maxU * U_PX + 30;
@@ -880,10 +885,12 @@
 
       ctx.fillStyle = "#6b7280";
       ctx.font = "10px sans-serif";
-      ctx.fillText("消費電力: " + formatPowerTotals(powerTotals),
+      ctx.fillText("消費電力合計 (100V): " + formatNum(powerTotals["100V"]) + "kVA",
         x + rackWidthPx / 2, headerH + 12);
-      ctx.fillText("重量: " + formatNum(totalWeight) + "kg",
-        x + rackWidthPx / 2, headerH + subHeaderH - 2);
+      ctx.fillText("消費電力合計 (200V): " + formatNum(powerTotals["200V"]) + "kVA",
+        x + rackWidthPx / 2, headerH + 24);
+      ctx.fillText("重量合計: " + formatNum(totalWeight) + "kg",
+        x + rackWidthPx / 2, headerH + subHeaderH - 3);
 
       ctx.strokeStyle = "#333333";
       ctx.lineWidth = 2;
